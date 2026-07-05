@@ -1,0 +1,14 @@
+langchain
+langchain-core
+langchain-text-splitters
+langchain-groq
+langchain-community
+langchain-chroma
+langchain-voyageai
+langgraph
+chromadb
+anthropic
+streamlit
+python-dotenv
+sentence-transformers
+langchain-huggingface

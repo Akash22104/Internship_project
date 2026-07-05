@@ -1,0 +1,44 @@
+[
+  {
+    "name": "Rohan Mehta",
+    "role": "Tech Lead",
+    "team": "Platform",
+    "skills": ["Kubernetes", "Go", "system design", "auth systems", "Redis"],
+    "email": "rohan.mehta@company.internal"
+  },
+  {
+    "name": "Ananya Rao",
+    "role": "Backend Engineer",
+    "team": "Platform",
+    "skills": ["Python", "FastAPI", "Kubernetes", "feature flags"],
+    "email": "ananya.rao@company.internal"
+  },
+  {
+    "name": "Dev Patel",
+    "role": "Backend Engineer",
+    "team": "Payments",
+    "skills": ["Python", "payment gateways", "idempotency design", "testing"],
+    "email": "dev.patel@company.internal"
+  },
+  {
+    "name": "Sara Kim",
+    "role": "DevOps Engineer",
+    "team": "Infra",
+    "skills": ["Kafka", "Kubernetes", "CI/CD", "Terraform", "AWS"],
+    "email": "sara.kim@company.internal"
+  },
+  {
+    "name": "Priya Nair",
+    "role": "Product Manager",
+    "team": "Platform",
+    "skills": ["roadmapping", "stakeholder management", "auth domain"],
+    "email": "priya.nair@company.internal"
+  },
+  {
+    "name": "Vikram Singh",
+    "role": "Frontend Engineer",
+    "team": "Web",
+    "skills": ["React", "TypeScript", "accessibility", "design systems"],
+    "email": "vikram.singh@company.internal"
+  }
+]

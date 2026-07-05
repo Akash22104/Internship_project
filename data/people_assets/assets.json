@@ -1,0 +1,50 @@
+[
+  {
+    "asset_id": "LAP-1042",
+    "type": "laptop",
+    "model": "MacBook Pro 14\" M3",
+    "assigned_to": "Rohan Mehta",
+    "assigned_date": "2025-01-10",
+    "status": "in_use"
+  },
+  {
+    "asset_id": "LAP-1108",
+    "type": "laptop",
+    "model": "Dell XPS 15",
+    "assigned_to": "Ananya Rao",
+    "assigned_date": "2025-03-22",
+    "status": "in_use"
+  },
+  {
+    "asset_id": "LAP-1150",
+    "type": "laptop",
+    "model": "MacBook Pro 14\" M3",
+    "assigned_to": null,
+    "assigned_date": null,
+    "status": "available"
+  },
+  {
+    "asset_id": "LIC-JETBRAINS-22",
+    "type": "software_license",
+    "model": "JetBrains All Products Pack",
+    "assigned_to": "Dev Patel",
+    "assigned_date": "2025-05-01",
+    "status": "in_use"
+  },
+  {
+    "asset_id": "LIC-FIGMA-07",
+    "type": "software_license",
+    "model": "Figma Professional",
+    "assigned_to": null,
+    "assigned_date": null,
+    "status": "available"
+  },
+  {
+    "asset_id": "MON-3390",
+    "type": "peripheral",
+    "model": "Dell 27\" 4K Monitor",
+    "assigned_to": "Sara Kim",
+    "assigned_date": "2025-02-14",
+    "status": "in_use"
+  }
+]

@@ -1,0 +1,52 @@
+import os
+from functools import lru_cache
+from pathlib import Path
+
+from dotenv import load_dotenv
+
+load_dotenv()
+
+ROOT_DIR = Path(__file__).parent
+DATA_DIR = ROOT_DIR / "data"
+CHROMA_DIR = ROOT_DIR / "chroma_db"
+
+GROQ_API_KEY = os.environ.get("GROQ_API_KEY")
+VOYAGE_API_KEY = os.environ.get("VOYAGE_API_KEY")
+
+# Fast/cheap model for intent routing, larger model for the specialist agents' actual answers.
+ORCHESTRATOR_MODEL = "llama-3.1-8b-instant"
+AGENT_MODEL = "llama-3.3-70b-versatile"
+
+CHUNK_SIZE = 800
+CHUNK_OVERLAP = 120
+RETRIEVAL_K = 4
+
+# Domains that are backed by a Chroma vector store (loaded from data/<domain>/*)
+VECTOR_DOMAINS = ["hr_policy", "it_helpdesk", "tech_docs", "project_knowledge"]
+
+EMPLOYEES_PATH = DATA_DIR / "people_assets" / "employees.json"
+ASSETS_PATH = DATA_DIR / "people_assets" / "assets.json"
+
+
+@lru_cache(maxsize=None)
+def get_llm(model_name: str, temperature: float = 0):
+    from langchain_groq import ChatGroq
+
+    return ChatGroq(model=model_name, api_key=GROQ_API_KEY, temperature=temperature)
+
+
+@lru_cache(maxsize=1)
+def get_embeddings():
+    """Voyage AI if a key is configured, otherwise local sentence-transformers.
+
+    Cached so the 4 vector-backed agents share one embeddings instance instead of each
+    loading its own copy of the local model.
+    """
+    if VOYAGE_API_KEY:
+        from langchain_voyageai import VoyageAIEmbeddings
+
+        return VoyageAIEmbeddings(voyage_api_key=VOYAGE_API_KEY, model="voyage-3.5-lite")
+
+    from langchain_huggingface import HuggingFaceEmbeddings
+
+    return HuggingFaceEmbeddings(model_name="sentence-transformers/all-MiniLM-L6-v2")
