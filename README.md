@@ -1,6 +1,6 @@
 # Multi-Agent RAG Employee Assistant
 
-A Streamlit chat app that routes employee questions to specialist agents (HR policy, IT
+A Django chat app that routes employee questions to specialist agents (HR policy, IT
 helpdesk, tech docs, project knowledge, or people/asset lookup) using a LangGraph
 supervisor, then answers with cited sources.
 
@@ -27,11 +27,19 @@ supervisor, then answers with cited sources.
    python -m ingestion.build_vectorstores
    ```
 
-4. Run the app:
+4. Apply Django migrations (creates the local sqlite db used for session-backed chat history):
 
    ```
-   streamlit run app.py
+   python manage.py migrate
    ```
+
+5. Run the app:
+
+   ```
+   python manage.py runserver
+   ```
+
+   Then open http://127.0.0.1:8000/.
 
 ## Embeddings: local vs. Voyage AI
 
@@ -46,7 +54,11 @@ Voyage (1024-dim) vectors aren't interchangeable in the same store.
 
 ## Project layout
 
-- `app.py` — Streamlit chat UI
+- `webapp/` — Django project (settings, root urls)
+- `chat/` — Django app: `views.py` renders the chat page and exposes the `/ask/` JSON
+  endpoint; conversation history is kept in the Django session (`request.session`)
+- `chat/templates/chat/index.html`, `chat/static/chat/` — chat UI (fetch-based, no page
+  reloads) and its CSS/JS
 - `agents/orchestrator.py` — LangGraph supervisor: condenses follow-ups, classifies intent,
   routes to one or more specialist agents, merges their answers
 - `agents/rag_base.py` — shared retrieval + prompting logic used by the four document-backed
