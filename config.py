@@ -13,6 +13,11 @@ CHROMA_DIR = ROOT_DIR / "chroma_db"
 GROQ_API_KEY = os.environ.get("GROQ_API_KEY")
 VOYAGE_API_KEY = os.environ.get("VOYAGE_API_KEY")
 
+# Voyage's free tier is capped at 3 requests/minute without a payment method on file, which is too
+# low for interactive chat use. Set this to True once billing is set up on the Voyage account to
+# switch the embeddings over.
+USE_VOYAGE_EMBEDDINGS = False
+
 # Fast/cheap model for intent routing, larger model for the specialist agents' actual answers.
 ORCHESTRATOR_MODEL = "llama-3.1-8b-instant"
 AGENT_MODEL = "llama-3.3-70b-versatile"
@@ -37,12 +42,12 @@ def get_llm(model_name: str, temperature: float = 0):
 
 @lru_cache(maxsize=1)
 def get_embeddings():
-    """Voyage AI if a key is configured, otherwise local sentence-transformers.
+    """Voyage AI if explicitly enabled (see USE_VOYAGE_EMBEDDINGS), otherwise local sentence-transformers.
 
     Cached so the 4 vector-backed agents share one embeddings instance instead of each
     loading its own copy of the local model.
     """
-    if VOYAGE_API_KEY:
+    if USE_VOYAGE_EMBEDDINGS and VOYAGE_API_KEY:
         from langchain_voyageai import VoyageAIEmbeddings
 
         return VoyageAIEmbeddings(voyage_api_key=VOYAGE_API_KEY, model="voyage-3.5-lite")
