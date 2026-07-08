@@ -77,7 +77,9 @@ def _condense_question(state: GraphState) -> GraphState:
 standalone question that includes any context it implicitly relies on (e.g. "what about after
 probation?" following a question about earned leave becomes "What is the earned leave policy after
 probation?"). Do NOT answer the question, only rewrite it. If it's already standalone, return it
-unchanged.
+unchanged. If the follow-up is a greeting, thanks, or other small talk that doesn't reference the
+prior conversation (e.g. "hi", "hai", "hello", "thanks"), return it unchanged rather than forcing
+it to relate to the history.
 
 Conversation history:
 {history_text}
