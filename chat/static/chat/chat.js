@@ -1,33 +1,168 @@
 const chatLog = document.getElementById("chat-log");
+const emptyState = document.getElementById("empty-state");
 const form = document.getElementById("chat-form");
 const input = document.getElementById("question-input");
+const sendBtn = document.getElementById("send-btn");
+const newChatBtn = document.getElementById("new-chat-btn");
 const csrfToken = document.querySelector("[name=csrfmiddlewaretoken]").value;
 
-function appendMessage(role, text, meta) {
-  const el = document.createElement("div");
-  el.className = `msg ${role}`;
-  el.textContent = text;
-  if (meta) {
-    const metaEl = document.createElement("span");
-    metaEl.className = "meta";
-    metaEl.textContent = meta;
-    el.appendChild(metaEl);
-  }
-  chatLog.appendChild(el);
-  chatLog.scrollTop = chatLog.scrollHeight;
-  return el;
+const AGENT_LABELS = {
+  hr_policy: "HR Policy",
+  it_helpdesk: "IT Helpdesk",
+  tech_docs: "Tech Docs",
+  project_knowledge: "Project Knowledge",
+  people_asset: "People & Assets",
+};
+
+function agentLabel(name) {
+  return AGENT_LABELS[name] || name.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
 }
 
-form.addEventListener("submit", async (event) => {
-  event.preventDefault();
-  const question = input.value.trim();
-  if (!question) return;
+function escapeHtml(str) {
+  return str
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
+}
 
-  appendMessage("user", question);
-  input.value = "";
+// Minimal markdown -> HTML for the agents' output (### headings, **bold**, _italic_,
+// `code`, - bullet lists, and blank-line paragraphs). Input is escaped first so this
+// never introduces HTML from model output.
+function renderMarkdown(text) {
+  const escaped = escapeHtml(text);
+  const lines = escaped.split("\n");
+  const html = [];
+  let listOpen = false;
+
+  const closeList = () => {
+    if (listOpen) {
+      html.push("</ul>");
+      listOpen = false;
+    }
+  };
+
+  for (const rawLine of lines) {
+    const line = rawLine.trim();
+    if (!line) {
+      closeList();
+      continue;
+    }
+    const heading = line.match(/^###\s+(.*)$/);
+    if (heading) {
+      closeList();
+      html.push(`<h3>${inline(heading[1])}</h3>`);
+      continue;
+    }
+    const bullet = line.match(/^[-*]\s+(.*)$/);
+    if (bullet) {
+      if (!listOpen) {
+        html.push("<ul>");
+        listOpen = true;
+      }
+      html.push(`<li>${inline(bullet[1])}</li>`);
+      continue;
+    }
+    closeList();
+    html.push(`<p>${inline(line)}</p>`);
+  }
+  closeList();
+  return html.join("");
+}
+
+function inline(str) {
+  return str
+    .replace(/`([^`]+)`/g, "<code>$1</code>")
+    .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
+    .replace(/(^|\s)_([^_]+)_(?=\s|$)/g, "$1<em>$2</em>");
+}
+
+function formatTime(date) {
+  return date.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+}
+
+function hideEmptyState() {
+  if (emptyState) emptyState.remove();
+}
+
+function appendUserMessage(question) {
+  const row = document.createElement("div");
+  row.className = "msg-row user";
+  row.innerHTML = `
+    <div class="avatar">You</div>
+    <div class="msg-col">
+      <div class="msg"></div>
+      <div class="msg-meta"><span class="timestamp">${formatTime(new Date())}</span></div>
+    </div>
+  `;
+  row.querySelector(".msg").textContent = question;
+  chatLog.appendChild(row);
+  chatLog.scrollTop = chatLog.scrollHeight;
+  return row;
+}
+
+function appendPendingAssistantMessage() {
+  const row = document.createElement("div");
+  row.className = "msg-row assistant";
+  row.innerHTML = `
+    <div class="avatar" aria-hidden="true">◆</div>
+    <div class="msg-col">
+      <div class="msg pending">
+        <span class="typing-dot"></span><span class="typing-dot"></span><span class="typing-dot"></span>
+      </div>
+    </div>
+  `;
+  chatLog.appendChild(row);
+  chatLog.scrollTop = chatLog.scrollHeight;
+  return row;
+}
+
+function resolveAssistantMessage(row, { answer, isError, route, resolvedNote }) {
+  const bubble = row.querySelector(".msg");
+  bubble.classList.remove("pending");
+  if (isError) {
+    bubble.classList.add("error");
+    bubble.textContent = answer;
+  } else {
+    bubble.innerHTML = renderMarkdown(answer);
+  }
+
+  const meta = document.createElement("div");
+  meta.className = "msg-meta";
+  if (resolvedNote) {
+    const note = document.createElement("span");
+    note.className = "resolved-note";
+    note.textContent = resolvedNote;
+    meta.appendChild(note);
+  }
+  if (route && route.length) {
+    for (const domain of route) {
+      const pill = document.createElement("span");
+      pill.className = "route-pill";
+      pill.textContent = agentLabel(domain);
+      meta.appendChild(pill);
+    }
+  }
+  const time = document.createElement("span");
+  time.className = "timestamp";
+  time.textContent = formatTime(new Date());
+  meta.appendChild(time);
+  row.querySelector(".msg-col").appendChild(meta);
+
+  chatLog.scrollTop = chatLog.scrollHeight;
+}
+
+function autoResize() {
+  input.style.height = "auto";
+  input.style.height = `${Math.min(input.scrollHeight, 160)}px`;
+}
+
+async function sendQuestion(question) {
+  hideEmptyState();
+  appendUserMessage(question);
+  const pendingRow = appendPendingAssistantMessage();
+
+  sendBtn.disabled = true;
   input.disabled = true;
-
-  const pending = appendMessage("assistant", "Routing to the right specialist agent(s)...");
 
   try {
     const response = await fetch("/ask/", {
@@ -41,27 +176,60 @@ form.addEventListener("submit", async (event) => {
     const data = await response.json();
 
     if (!response.ok) {
-      pending.textContent = `Error: ${data.error || "something went wrong."}`;
+      resolveAssistantMessage(pendingRow, { answer: `Error: ${data.error || "something went wrong."}`, isError: true });
     } else {
-      let meta = "";
+      let resolvedNote = "";
       if (data.standalone_question && data.standalone_question !== question) {
-        meta += `Resolved to: ${data.standalone_question}\n`;
+        resolvedNote = `Resolved to: "${data.standalone_question}"`;
       }
-      if (data.route && data.route.length) {
-        meta += `Routed to: ${data.route.join(", ")}`;
-      }
-      pending.textContent = data.final_answer;
-      if (meta) {
-        const metaEl = document.createElement("span");
-        metaEl.className = "meta";
-        metaEl.textContent = meta;
-        pending.appendChild(metaEl);
-      }
+      resolveAssistantMessage(pendingRow, {
+        answer: data.final_answer,
+        route: data.route,
+        resolvedNote,
+      });
     }
   } catch (err) {
-    pending.textContent = `Error: ${err.message}`;
+    resolveAssistantMessage(pendingRow, { answer: `Error: ${err.message}`, isError: true });
   } finally {
+    sendBtn.disabled = false;
     input.disabled = false;
     input.focus();
   }
+}
+
+form.addEventListener("submit", (event) => {
+  event.preventDefault();
+  const question = input.value.trim();
+  if (!question) return;
+  input.value = "";
+  autoResize();
+  sendQuestion(question);
 });
+
+input.addEventListener("input", autoResize);
+
+input.addEventListener("keydown", (event) => {
+  if (event.key === "Enter" && !event.shiftKey) {
+    event.preventDefault();
+    form.requestSubmit();
+  }
+});
+
+document.querySelectorAll(".suggestion-chip").forEach((chip) => {
+  chip.addEventListener("click", () => {
+    input.value = chip.textContent;
+    autoResize();
+    input.focus();
+  });
+});
+
+newChatBtn.addEventListener("click", async () => {
+  try {
+    await fetch("/reset/", { method: "POST", headers: { "X-CSRFToken": csrfToken } });
+  } catch {
+    // Reload happens regardless; session clears server-side once the request lands.
+  }
+  location.reload();
+});
+
+input.focus();

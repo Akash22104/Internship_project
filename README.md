@@ -66,6 +66,10 @@ Voyage (1024-dim) vectors aren't interchangeable in the same store.
   `project_knowledge_agent.py`)
 - `agents/people_asset_agent.py` — expert-finder / asset tracker; passes the small structured
   `data/people_assets/*.json` directly to the LLM instead of using RAG
+- `agents/general_assistant_agent.py` — fallback agent: answers general questions from LLM
+  knowledge when no specialist domain matches, so the assistant never refuses a question.
+  Specialists likewise fall back to clearly-marked general knowledge when the documents
+  don't cover an answer
 - `ingestion/` — document loaders + Chroma vector store builder
 - `data/` — mock source documents per domain
 - `tests/eval_questions.py` — manual spot-check: runs representative questions through the

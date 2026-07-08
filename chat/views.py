@@ -16,6 +16,12 @@ def index(request):
 
 
 @require_POST
+def reset_view(request):
+    request.session[SESSION_HISTORY_KEY] = []
+    return JsonResponse({"ok": True})
+
+
+@require_POST
 def ask_view(request):
     if not GROQ_API_KEY:
         return JsonResponse({"error": "GROQ_API_KEY is not set on the server."}, status=503)

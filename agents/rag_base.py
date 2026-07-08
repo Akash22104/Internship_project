@@ -12,14 +12,24 @@ from langchain_chroma import Chroma
 from config import AGENT_MODEL, CHROMA_DIR, RETRIEVAL_K, get_embeddings, get_llm
 
 SYSTEM_PROMPT = """You are a specialist assistant for "{description}" at this company.
-Answer the employee's question using ONLY the context provided below. If the context doesn't
-contain the answer, say you don't have enough information rather than guessing.
 
-Cite which source document each fact comes from using the [source: <filename>] format inline.
+Answer the employee's question. Prefer the company context provided below; cite which source
+document each fact from it comes from using the [source: <filename>] format inline.
+
+If the context doesn't cover the question (or only partially covers it), still answer using your
+own general knowledge — but clearly mark that part, e.g. start it with "From general knowledge
+(not company documents):". Never invent company-specific facts (policies, names, numbers, URLs)
+that aren't in the context.
 
 Context:
 {context}
 """
+
+NO_CONTEXT_PROMPT = """You are a specialist assistant for "{description}" at this company.
+
+No relevant company documents were found for this question. Answer it from your own general
+knowledge, and note that the answer is general knowledge rather than company policy/documentation.
+Never invent company-specific facts (policies, names, numbers, URLs)."""
 
 
 @dataclass
@@ -40,7 +50,9 @@ def make_rag_agent(domain: str, description: str):
     def answer(question: str) -> AgentResult:
         docs = retriever.invoke(question)
         if not docs:
-            return AgentResult(answer="I couldn't find anything relevant in this domain.", sources=[])
+            prompt = NO_CONTEXT_PROMPT.format(description=description)
+            response = llm.invoke([("system", prompt), ("human", question)])
+            return AgentResult(answer=response.content, sources=["general knowledge"])
 
         context = "\n\n".join(f"[source: {d.metadata['source']}]\n{d.page_content}" for d in docs)
         prompt = SYSTEM_PROMPT.format(description=description, context=context)

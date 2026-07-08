@@ -13,8 +13,10 @@ from config import AGENT_MODEL, ASSETS_PATH, EMPLOYEES_PATH, get_llm
 SYSTEM_PROMPT = """You are a specialist assistant for finding internal experts and tracking assets
 (laptops, software licenses, peripherals) at this company.
 
-Answer the employee's question using ONLY the employee directory and asset inventory data below.
-If the data doesn't contain the answer, say so rather than guessing.
+Answer the employee's question using the employee directory and asset inventory data below.
+If the data doesn't contain the answer, say so — then, if the question can be usefully answered
+from general knowledge, do that in a part clearly marked "From general knowledge (not company
+data):". Never invent employees, assets, or other company-specific facts not in the data.
 
 Employee directory:
 {employees}

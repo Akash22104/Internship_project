@@ -13,7 +13,14 @@ from typing import TypedDict
 from langgraph.graph import END, START, StateGraph
 
 from config import ORCHESTRATOR_MODEL, get_llm
-from agents import hr_policy_agent, it_helpdesk_agent, people_asset_agent, project_knowledge_agent, tech_docs_agent
+from agents import (
+    general_assistant_agent,
+    hr_policy_agent,
+    it_helpdesk_agent,
+    people_asset_agent,
+    project_knowledge_agent,
+    tech_docs_agent,
+)
 
 AGENT_REGISTRY = {
     "hr_policy": (hr_policy_agent.answer, "HR, leave, travel, reimbursement, and compliance policy"),
@@ -28,7 +35,15 @@ AGENT_REGISTRY = {
         "Finding which employee has a specific skill/expertise ('who knows X', 'who can help with Y'), "
         "or laptop/software-license/peripheral tracking",
     ),
+    "general_assistant": (
+        general_assistant_agent.answer,
+        "General questions not covered by any internal knowledge base: definitions, how-tos, "
+        "general tech/world knowledge, greetings, small talk",
+    ),
 }
+
+# Used when the classifier finds no relevant specialist, so no question goes unanswered.
+FALLBACK_AGENT = "general_assistant"
 
 _classifier_llm = get_llm(ORCHESTRATOR_MODEL)
 
@@ -91,7 +106,8 @@ Question: "{state['standalone_question']}"
 
 Respond with ONLY a JSON array of agent names from the list above that are relevant
 (e.g. ["hr_policy"] or ["hr_policy", "tech_docs"]). Pick the smallest set that fully answers
-the question. If nothing matches, respond with []."""
+the question. Only pick general_assistant when no specialist domain applies. If nothing
+matches, respond with []."""
 
     response = _classifier_llm.invoke(prompt)
     match = re.search(r"\[.*?\]", response.content, re.DOTALL)
@@ -101,6 +117,9 @@ the question. If nothing matches, respond with []."""
             route = [name for name in json.loads(match.group()) if name in AGENT_REGISTRY]
         except json.JSONDecodeError:
             route = []
+
+    if not route:
+        route = [FALLBACK_AGENT]
 
     return {**state, "route": route}
 
