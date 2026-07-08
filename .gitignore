@@ -3,4 +3,4 @@ __pycache__/
 *.pyc
 .env
 chroma_db/
-.env.example
+db.sqlite3
