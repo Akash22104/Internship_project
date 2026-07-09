@@ -26,32 +26,28 @@ def index(request):
     )
 
 
-def auth_view(request):
-    """One page for both login and signup (the `mode` field picks which form was submitted)."""
+def login_view(request):
     if request.user.is_authenticated:
         return redirect("chat:index")
 
-    mode = request.POST.get("mode", "login")
-    login_form = AuthenticationForm(request)
-    signup_form = UserCreationForm()
+    form = AuthenticationForm(request, data=request.POST if request.method == "POST" else None)
+    if request.method == "POST" and form.is_valid():
+        auth_login(request, form.get_user())
+        return redirect("chat:index")
 
-    if request.method == "POST":
-        if mode == "signup":
-            signup_form = UserCreationForm(request.POST)
-            if signup_form.is_valid():
-                auth_login(request, signup_form.save())
-                return redirect("chat:index")
-        else:
-            login_form = AuthenticationForm(request, data=request.POST)
-            if login_form.is_valid():
-                auth_login(request, login_form.get_user())
-                return redirect("chat:index")
+    return render(request, "chat/login.html", {"form": form})
 
-    return render(
-        request,
-        "chat/login.html",
-        {"login_form": login_form, "signup_form": signup_form, "mode": mode},
-    )
+
+def signup_view(request):
+    if request.user.is_authenticated:
+        return redirect("chat:index")
+
+    form = UserCreationForm(request.POST if request.method == "POST" else None)
+    if request.method == "POST" and form.is_valid():
+        auth_login(request, form.save())
+        return redirect("chat:index")
+
+    return render(request, "chat/signup.html", {"form": form})
 
 
 @require_POST
@@ -81,6 +77,32 @@ def conversation_detail(request, pk):
             ],
         }
     )
+
+
+@login_required
+@require_POST
+def conversation_delete(request, pk):
+    conversation = get_object_or_404(Conversation, pk=pk, user=request.user)
+    conversation.delete()
+    return JsonResponse({"ok": True})
+
+
+@login_required
+@require_POST
+def conversation_rename(request, pk):
+    conversation = get_object_or_404(Conversation, pk=pk, user=request.user)
+    try:
+        payload = json.loads(request.body)
+    except json.JSONDecodeError:
+        return JsonResponse({"error": "Invalid JSON body."}, status=400)
+
+    title = (payload.get("title") or "").strip()[:120]
+    if not title:
+        return JsonResponse({"error": "Title must not be empty."}, status=400)
+
+    conversation.title = title
+    conversation.save(update_fields=["title"])
+    return JsonResponse({"ok": True, "title": conversation.title})
 
 
 @login_required

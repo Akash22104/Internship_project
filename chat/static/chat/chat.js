@@ -4,9 +4,16 @@ const input = document.getElementById("question-input");
 const sendBtn = document.getElementById("send-btn");
 const newChatBtn = document.getElementById("new-chat-btn");
 const convList = document.getElementById("conversation-list");
+const convSearch = document.getElementById("conv-search");
+const themeToggle = document.getElementById("theme-toggle");
+const sidebar = document.getElementById("sidebar");
+const sidebarToggle = document.getElementById("sidebar-toggle");
+const sidebarScrim = document.getElementById("sidebar-scrim");
 const csrfToken = document.querySelector("[name=csrfmiddlewaretoken]").value;
 
 let currentConversationId = null;
+let abortController = null;
+let isStreaming = false;
 const emptyStateHtml = document.getElementById("empty-state").outerHTML;
 
 const AGENT_LABELS = {
@@ -22,6 +29,36 @@ function agentLabel(name) {
   return AGENT_LABELS[name] || name.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
 }
 
+/* ---------- Theme ---------- */
+
+themeToggle.addEventListener("click", () => {
+  const next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
+  document.documentElement.dataset.theme = next;
+  localStorage.setItem("theme", next);
+});
+
+/* ---------- Mobile sidebar ---------- */
+
+function closeSidebar() {
+  sidebar.classList.remove("open");
+  sidebarScrim.classList.remove("show");
+}
+
+sidebarToggle.addEventListener("click", () => {
+  if (window.innerWidth > 760) {
+    // Desktop: collapse/expand the sidebar in place.
+    document.querySelector(".layout").classList.toggle("sidebar-collapsed");
+  } else {
+    // Mobile: slide the off-canvas sidebar in/out.
+    sidebar.classList.toggle("open");
+    sidebarScrim.classList.toggle("show", sidebar.classList.contains("open"));
+  }
+});
+
+sidebarScrim.addEventListener("click", closeSidebar);
+
+/* ---------- Markdown ---------- */
+
 function escapeHtml(str) {
   return str
     .replace(/&/g, "&amp;")
@@ -29,9 +66,8 @@ function escapeHtml(str) {
     .replace(/>/g, "&gt;");
 }
 
-// Minimal markdown -> HTML for the agents' output (### headings, **bold**, _italic_,
-// `code`, - bullet lists, and blank-line paragraphs). Input is escaped first so this
-// never introduces HTML from model output.
+// Minimal markdown -> HTML (### headings, **bold**, _italic_, `code`, - bullets, paragraphs).
+// Input is escaped first so this never introduces HTML from model output.
 function renderMarkdown(text) {
   const escaped = escapeHtml(text);
   const lines = escaped.split("\n");
@@ -89,6 +125,8 @@ function hideEmptyState() {
   if (emptyState) emptyState.remove();
 }
 
+/* ---------- Message rendering ---------- */
+
 function appendUserMessage(question) {
   const row = document.createElement("div");
   row.className = "msg-row user";
@@ -123,7 +161,7 @@ function appendPendingAssistantMessage() {
 
 function resolveAssistantMessage(row, { answer, isError, route, resolvedNote }) {
   const bubble = row.querySelector(".msg");
-  bubble.classList.remove("pending");
+  bubble.classList.remove("pending", "streaming");
   if (isError) {
     bubble.classList.add("error");
     bubble.textContent = answer;
@@ -157,15 +195,14 @@ function attachSourcesPanel(row, chunks) {
 }
 
 // 👍/👎 buttons; clicking again clears the vote.
-function attachFeedback(metaEl, messageId, current) {
-  const wrap = document.createElement("span");
-  wrap.className = "feedback";
+function attachFeedback(actionsEl, messageId, current) {
   for (const [value, symbol] of [[1, "👍"], [-1, "👎"]]) {
     const btn = document.createElement("button");
     btn.type = "button";
-    btn.className = "feedback-btn" + (current === value ? " active" : "");
+    btn.className = "msg-action-btn" + (current === value ? " active" : "");
     btn.textContent = symbol;
     btn.title = value === 1 ? "Good answer" : "Bad answer";
+    btn.dataset.vote = String(value);
     btn.addEventListener("click", async () => {
       const isActive = btn.classList.contains("active");
       const newValue = isActive ? null : value;
@@ -176,19 +213,52 @@ function attachFeedback(metaEl, messageId, current) {
           body: JSON.stringify({ message_id: messageId, value: newValue }),
         });
         if (!res.ok) return;
-        wrap.querySelectorAll(".feedback-btn").forEach((b) => b.classList.remove("active"));
+        actionsEl.querySelectorAll("[data-vote]").forEach((b) => b.classList.remove("active"));
         if (newValue !== null) btn.classList.add("active");
       } catch {
         /* ignore transient errors */
       }
     });
-    wrap.appendChild(btn);
+    actionsEl.appendChild(btn);
   }
-  metaEl.appendChild(wrap);
 }
 
-// Adds the route pills / resolved-note / timestamp footer under an already-filled bubble.
-function appendMessageMeta(row, { route, resolvedNote, messageId, feedback }) {
+function attachCopy(actionsEl, rawText) {
+  const btn = document.createElement("button");
+  btn.type = "button";
+  btn.className = "msg-action-btn";
+  btn.textContent = "📋";
+  btn.title = "Copy answer";
+  btn.addEventListener("click", async () => {
+    try {
+      await navigator.clipboard.writeText(rawText);
+      btn.textContent = "✓";
+      btn.classList.add("flash");
+      setTimeout(() => {
+        btn.textContent = "📋";
+        btn.classList.remove("flash");
+      }, 1200);
+    } catch {
+      /* clipboard unavailable */
+    }
+  });
+  actionsEl.appendChild(btn);
+}
+
+function attachRegenerate(actionsEl, question) {
+  const btn = document.createElement("button");
+  btn.type = "button";
+  btn.className = "msg-action-btn";
+  btn.textContent = "↻";
+  btn.title = "Regenerate answer";
+  btn.addEventListener("click", () => {
+    if (!isStreaming) sendQuestion(question);
+  });
+  actionsEl.appendChild(btn);
+}
+
+// Route pills / resolved-note / timestamp / action buttons under a filled bubble.
+function appendMessageMeta(row, { route, resolvedNote, messageId, feedback, rawText, question }) {
   const meta = document.createElement("div");
   meta.className = "msg-meta";
   if (resolvedNote) {
@@ -209,9 +279,15 @@ function appendMessageMeta(row, { route, resolvedNote, messageId, feedback }) {
   time.className = "timestamp";
   time.textContent = formatTime(new Date());
   meta.appendChild(time);
-  if (messageId) attachFeedback(meta, messageId, feedback ?? null);
-  row.querySelector(".msg-col").appendChild(meta);
 
+  const actions = document.createElement("span");
+  actions.className = "msg-actions";
+  if (rawText) attachCopy(actions, rawText);
+  if (question) attachRegenerate(actions, question);
+  if (messageId) attachFeedback(actions, messageId, feedback ?? null);
+  if (actions.childElementCount) meta.appendChild(actions);
+
+  row.querySelector(".msg-col").appendChild(meta);
   chatLog.scrollTop = chatLog.scrollHeight;
   return meta;
 }
@@ -230,15 +306,73 @@ function setActiveConversation(id) {
   });
 }
 
-function addConversationToSidebar(id, title) {
-  const btn = document.createElement("button");
-  btn.type = "button";
-  btn.className = "conv-item";
-  btn.dataset.id = String(id);
-  btn.textContent = title;
-  btn.addEventListener("click", () => loadConversation(id));
-  convList.prepend(btn);
+function bindConvItem(item) {
+  const id = Number(item.dataset.id);
+  item.querySelector(".conv-title").addEventListener("click", () => {
+    loadConversation(id);
+    closeSidebar();
+  });
+
+  item.querySelector(".rename").addEventListener("click", async (e) => {
+    e.stopPropagation();
+    const titleEl = item.querySelector(".conv-title");
+    const title = prompt("Rename conversation:", titleEl.textContent.trim());
+    if (!title || !title.trim()) return;
+    try {
+      const res = await fetch(`/conversations/${id}/rename/`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-CSRFToken": csrfToken },
+        body: JSON.stringify({ title: title.trim() }),
+      });
+      if (res.ok) titleEl.textContent = (await res.json()).title;
+    } catch {
+      /* ignore */
+    }
+  });
+
+  item.querySelector(".delete").addEventListener("click", async (e) => {
+    e.stopPropagation();
+    if (!confirm("Delete this conversation?")) return;
+    try {
+      const res = await fetch(`/conversations/${id}/delete/`, {
+        method: "POST",
+        headers: { "X-CSRFToken": csrfToken },
+      });
+      if (!res.ok) return;
+      item.remove();
+      if (currentConversationId === id) startNewChat();
+    } catch {
+      /* ignore */
+    }
+  });
 }
+
+function addConversationToSidebar(id, title) {
+  const item = document.createElement("div");
+  item.className = "conv-item";
+  item.dataset.id = String(id);
+  item.innerHTML = `
+    <button type="button" class="conv-title"></button>
+    <span class="conv-actions">
+      <button type="button" class="conv-action rename" title="Rename">
+        <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M17 3a2.8 2.8 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/></svg>
+      </button>
+      <button type="button" class="conv-action delete" title="Delete">
+        <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 6h18M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2m3 0v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/></svg>
+      </button>
+    </span>`;
+  item.querySelector(".conv-title").textContent = title;
+  bindConvItem(item);
+  convList.prepend(item);
+}
+
+convSearch.addEventListener("input", () => {
+  const q = convSearch.value.trim().toLowerCase();
+  document.querySelectorAll(".conv-item").forEach((item) => {
+    const title = item.querySelector(".conv-title").textContent.toLowerCase();
+    item.style.display = title.includes(q) ? "" : "none";
+  });
+});
 
 async function loadConversation(id) {
   try {
@@ -249,8 +383,10 @@ async function loadConversation(id) {
     chatLog.innerHTML = "";
     setActiveConversation(data.id);
 
+    let lastQuestion = null;
     for (const msg of data.messages) {
       if (msg.role === "user") {
+        lastQuestion = msg.content;
         appendUserMessage(msg.content);
       } else {
         const row = appendPendingAssistantMessage();
@@ -258,7 +394,13 @@ async function loadConversation(id) {
         bubble.classList.remove("pending");
         bubble.innerHTML = renderMarkdown(msg.content);
         attachSourcesPanel(row, msg.chunks);
-        appendMessageMeta(row, { route: msg.route, messageId: msg.id, feedback: msg.feedback });
+        appendMessageMeta(row, {
+          route: msg.route,
+          messageId: msg.id,
+          feedback: msg.feedback,
+          rawText: msg.content,
+          question: lastQuestion,
+        });
       }
     }
     chatLog.scrollTop = chatLog.scrollHeight;
@@ -271,18 +413,35 @@ function startNewChat() {
   setActiveConversation(null);
   chatLog.innerHTML = emptyStateHtml;
   bindSuggestionChips();
+  closeSidebar();
   input.focus();
 }
 
 /* ---------- Sending / streaming ---------- */
 
+function setStreaming(on) {
+  isStreaming = on;
+  sendBtn.classList.toggle("stop-mode", on);
+  sendBtn.title = on ? "Stop generating" : "Send message";
+  input.disabled = on;
+  sendBtn.disabled = false;
+}
+
 async function sendQuestion(question) {
   hideEmptyState();
   appendUserMessage(question);
   const pendingRow = appendPendingAssistantMessage();
+  const bubble = pendingRow.querySelector(".msg");
 
-  sendBtn.disabled = true;
-  input.disabled = true;
+  setStreaming(true);
+  abortController = new AbortController();
+
+  let accumulated = "";
+  let route = [];
+  let resolvedNote = "";
+  let chunks = [];
+  let saved = null;
+  let errored = false;
 
   try {
     const response = await fetch("/ask/", {
@@ -292,6 +451,7 @@ async function sendQuestion(question) {
         "X-CSRFToken": csrfToken,
       },
       body: JSON.stringify({ question, conversation_id: currentConversationId }),
+      signal: abortController.signal,
     });
 
     // Validation/config errors still come back as plain JSON.
@@ -303,14 +463,6 @@ async function sendQuestion(question) {
     }
 
     // Streaming NDJSON: one JSON event per line (routing -> delta* -> chunks -> done -> saved).
-    const bubble = pendingRow.querySelector(".msg");
-    let accumulated = "";
-    let route = [];
-    let resolvedNote = "";
-    let chunks = [];
-    let saved = null;
-    let errored = false;
-
     const handleEvent = (event) => {
       if (event.type === "routing") {
         route = event.route || [];
@@ -320,6 +472,7 @@ async function sendQuestion(question) {
       } else if (event.type === "delta") {
         accumulated += event.text;
         bubble.classList.remove("pending");
+        bubble.classList.add("streaming");
         bubble.innerHTML = renderMarkdown(accumulated);
         chatLog.scrollTop = chatLog.scrollHeight;
       } else if (event.type === "chunks") {
@@ -328,7 +481,7 @@ async function sendQuestion(question) {
         saved = event;
       } else if (event.type === "error") {
         errored = true;
-        bubble.classList.remove("pending");
+        bubble.classList.remove("pending", "streaming");
         bubble.classList.add("error");
         bubble.textContent = `Error: ${event.error}`;
       }
@@ -350,12 +503,14 @@ async function sendQuestion(question) {
     if (buffer.trim()) handleEvent(JSON.parse(buffer));
 
     if (!errored) {
-      bubble.classList.remove("pending");
+      bubble.classList.remove("pending", "streaming");
       attachSourcesPanel(pendingRow, chunks);
       appendMessageMeta(pendingRow, {
         route,
         resolvedNote,
         messageId: saved ? saved.message_id : null,
+        rawText: accumulated,
+        question,
       });
       if (saved && currentConversationId === null) {
         addConversationToSidebar(saved.conversation_id, saved.title);
@@ -363,10 +518,20 @@ async function sendQuestion(question) {
       }
     }
   } catch (err) {
-    resolveAssistantMessage(pendingRow, { answer: `Error: ${err.message}`, isError: true });
+    if (err.name === "AbortError") {
+      bubble.classList.remove("pending", "streaming");
+      if (accumulated) {
+        bubble.innerHTML = renderMarkdown(accumulated);
+        appendMessageMeta(pendingRow, { route, resolvedNote: "◼ stopped — not saved", rawText: accumulated, question });
+      } else {
+        bubble.textContent = "◼ Generation stopped.";
+      }
+    } else {
+      resolveAssistantMessage(pendingRow, { answer: `Error: ${err.message}`, isError: true });
+    }
   } finally {
-    sendBtn.disabled = false;
-    input.disabled = false;
+    setStreaming(false);
+    abortController = null;
     input.focus();
   }
 }
@@ -375,6 +540,10 @@ async function sendQuestion(question) {
 
 form.addEventListener("submit", (event) => {
   event.preventDefault();
+  if (isStreaming) {
+    if (abortController) abortController.abort();
+    return;
+  }
   const question = input.value.trim();
   if (!question) return;
   input.value = "";
@@ -394,7 +563,7 @@ input.addEventListener("keydown", (event) => {
 function bindSuggestionChips() {
   document.querySelectorAll(".suggestion-chip").forEach((chip) => {
     chip.addEventListener("click", () => {
-      input.value = chip.textContent;
+      input.value = chip.dataset.q || chip.textContent.trim();
       autoResize();
       input.focus();
     });
@@ -402,11 +571,8 @@ function bindSuggestionChips() {
 }
 bindSuggestionChips();
 
-document.querySelectorAll(".conv-item").forEach((item) => {
-  item.addEventListener("click", () => loadConversation(Number(item.dataset.id)));
-});
+document.querySelectorAll(".conv-item").forEach(bindConvItem);
 
 newChatBtn.addEventListener("click", startNewChat);
 
 input.focus();
-// end of chat.js

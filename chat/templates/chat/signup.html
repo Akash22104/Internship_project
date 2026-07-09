@@ -1,0 +1,45 @@
+{% load static %}
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Create account — Employee Assistant</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="{% static 'chat/style.css' %}?v=3">
+  <script>
+    document.documentElement.dataset.theme =
+      localStorage.getItem("theme") || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+  </script>
+</head>
+<body>
+  <div class="auth-page">
+    <div class="auth-card">
+      <div class="auth-brand">
+        <span class="brand-icon" aria-hidden="true">◆</span>
+        <h1>Create your <span class="grad-text">account</span></h1>
+        <p>It only takes a moment</p>
+      </div>
+
+      <form method="post" class="auth-form">
+        {% csrf_token %}
+        {% for field in form %}
+          {% for error in field.errors %}<p class="form-error">{{ error }}</p>{% endfor %}
+        {% endfor %}
+        <label>Username
+          <input type="text" name="username" autocomplete="username" autofocus required>
+        </label>
+        <label>Password
+          <input type="password" name="password1" autocomplete="new-password" required>
+        </label>
+        <label>Confirm password
+          <input type="password" name="password2" autocomplete="new-password" required>
+        </label>
+        <button type="submit" class="auth-submit">Create account</button>
+        <p class="auth-switch">Already have an account? <a href="{% url 'chat:login' %}">Sign in</a></p>
+      </form>
+    </div>
+  </div>
+</body>
+</html>

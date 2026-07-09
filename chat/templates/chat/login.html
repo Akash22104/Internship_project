@@ -5,51 +5,36 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Sign in — Employee Assistant</title>
-  <link rel="stylesheet" href="{% static 'chat/style.css' %}">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="{% static 'chat/style.css' %}?v=3">
+  <script>
+    document.documentElement.dataset.theme =
+      localStorage.getItem("theme") || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+  </script>
 </head>
 <body>
   <div class="auth-page">
     <div class="auth-card">
-      <div class="brand" style="justify-content:center; margin-bottom:1rem;">
+      <div class="auth-brand">
         <span class="brand-icon" aria-hidden="true">◆</span>
-        <h1 style="font-size:1.1rem; margin:0;">Employee Assistant</h1>
+        <h1>Employee <span class="grad-text">Assistant</span></h1>
+        <p>Sign in to continue</p>
       </div>
 
-      <div class="auth-tabs">
-        <button type="button" class="auth-tab {% if mode != 'signup' %}active{% endif %}" data-target="login-form">Sign in</button>
-        <button type="button" class="auth-tab {% if mode == 'signup' %}active{% endif %}" data-target="signup-form">Create account</button>
-      </div>
-
-      <form method="post" id="login-form" class="auth-form {% if mode == 'signup' %}hidden{% endif %}">
+      <form method="post" class="auth-form">
         {% csrf_token %}
-        <input type="hidden" name="mode" value="login">
-        {% if login_form.non_field_errors %}<p class="form-error">{{ login_form.non_field_errors.0 }}</p>{% endif %}
-        <label>Username <input type="text" name="username" autocomplete="username" required></label>
-        <label>Password <input type="password" name="password" autocomplete="current-password" required></label>
+        {% if form.non_field_errors %}<p class="form-error">{{ form.non_field_errors.0 }}</p>{% endif %}
+        <label>Username
+          <input type="text" name="username" autocomplete="username" autofocus required>
+        </label>
+        <label>Password
+          <input type="password" name="password" autocomplete="current-password" required>
+        </label>
         <button type="submit" class="auth-submit">Sign in</button>
-      </form>
-
-      <form method="post" id="signup-form" class="auth-form {% if mode != 'signup' %}hidden{% endif %}">
-        {% csrf_token %}
-        <input type="hidden" name="mode" value="signup">
-        {% for field in signup_form %}
-          {% for error in field.errors %}<p class="form-error">{{ field.label }}: {{ error }}</p>{% endfor %}
-        {% endfor %}
-        <label>Username <input type="text" name="username" autocomplete="username" required></label>
-        <label>Password <input type="password" name="password1" autocomplete="new-password" required></label>
-        <label>Confirm password <input type="password" name="password2" autocomplete="new-password" required></label>
-        <button type="submit" class="auth-submit">Create account</button>
+        <p class="auth-switch">New here? <a href="{% url 'chat:signup' %}">Create an account</a></p>
       </form>
     </div>
   </div>
-
-  <script>
-    document.querySelectorAll(".auth-tab").forEach((tab) => {
-      tab.addEventListener("click", () => {
-        document.querySelectorAll(".auth-tab").forEach((t) => t.classList.toggle("active", t === tab));
-        document.querySelectorAll(".auth-form").forEach((f) => f.classList.toggle("hidden", f.id !== tab.dataset.target));
-      });
-    });
-  </script>
 </body>
 </html>
