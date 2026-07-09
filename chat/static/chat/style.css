@@ -58,12 +58,98 @@ body {
   color: var(--fg);
 }
 
+.layout {
+  display: flex;
+  height: 100vh;
+  max-width: 1200px;
+  margin: 0 auto;
+}
+
 .app {
   display: flex;
   flex-direction: column;
   height: 100vh;
-  max-width: 860px;
-  margin: 0 auto;
+  flex: 1;
+  min-width: 0;
+}
+
+/* Sidebar */
+
+.sidebar {
+  width: 240px;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  border-right: 1px solid var(--border);
+  background: var(--surface);
+  padding: 0.9rem 0.7rem;
+  gap: 0.7rem;
+}
+
+.new-chat {
+  justify-content: center;
+  width: 100%;
+}
+
+#conversation-list {
+  flex: 1;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+}
+
+.conv-item {
+  text-align: left;
+  padding: 0.55rem 0.7rem;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--fg);
+  font-size: 0.84rem;
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transition: background 0.12s;
+}
+
+.conv-item:hover {
+  background: var(--code-bg);
+}
+
+.conv-item.active {
+  background: var(--pill-bg);
+  color: var(--pill-fg);
+  font-weight: 500;
+}
+
+.sidebar-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  border-top: 1px solid var(--border);
+  padding-top: 0.7rem;
+}
+
+.user-name {
+  font-size: 0.84rem;
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.logout-btn {
+  padding: 0.35rem 0.7rem;
+  font-size: 0.78rem;
+}
+
+@media (max-width: 720px) {
+  .sidebar {
+    display: none; /* keep mobile simple: chat only */
+  }
 }
 
 /* Header */
@@ -373,6 +459,82 @@ main#chat-log {
   font-style: italic;
 }
 
+/* Feedback buttons */
+
+.feedback {
+  display: inline-flex;
+  gap: 0.15rem;
+}
+
+.feedback-btn {
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  font-size: 0.85rem;
+  padding: 0.1rem 0.3rem;
+  border-radius: 6px;
+  opacity: 0.45;
+  transition: opacity 0.12s, background 0.12s, transform 0.1s;
+}
+
+.feedback-btn:hover {
+  opacity: 1;
+  background: var(--code-bg);
+}
+
+.feedback-btn.active {
+  opacity: 1;
+  background: var(--pill-bg);
+  transform: scale(1.1);
+}
+
+/* Retrieved-chunks sources panel */
+
+.sources-panel {
+  margin-top: 0.45rem;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  font-size: 0.8rem;
+  max-width: 100%;
+}
+
+.sources-panel summary {
+  cursor: pointer;
+  padding: 0.45rem 0.8rem;
+  color: var(--muted);
+  font-weight: 500;
+  user-select: none;
+}
+
+.sources-panel[open] summary {
+  border-bottom: 1px solid var(--border);
+}
+
+.source-chunk {
+  padding: 0.6rem 0.8rem;
+}
+
+.source-chunk + .source-chunk {
+  border-top: 1px dashed var(--border);
+}
+
+.source-chunk-header {
+  font-weight: 600;
+  color: var(--pill-fg);
+  margin-bottom: 0.3rem;
+}
+
+.source-chunk pre {
+  margin: 0;
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-family: inherit;
+  color: var(--muted);
+  max-height: 180px;
+  overflow-y: auto;
+}
+
 .timestamp {
   color: var(--muted);
   white-space: nowrap;
@@ -453,6 +615,107 @@ main#chat-log {
   font-size: 0.72rem;
   color: var(--muted);
   margin: 0.55rem 0 0.15rem;
+}
+
+/* Auth page */
+
+.auth-page {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+}
+
+.auth-card {
+  width: 100%;
+  max-width: 380px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  box-shadow: var(--shadow);
+  padding: 1.6rem;
+}
+
+.auth-tabs {
+  display: flex;
+  gap: 0.4rem;
+  margin-bottom: 1.1rem;
+}
+
+.auth-tab {
+  flex: 1;
+  padding: 0.5rem;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 0.85rem;
+  cursor: pointer;
+}
+
+.auth-tab.active {
+  background: var(--pill-bg);
+  color: var(--pill-fg);
+  border-color: transparent;
+  font-weight: 600;
+}
+
+.auth-form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.8rem;
+}
+
+.auth-form.hidden {
+  display: none;
+}
+
+.auth-form label {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  font-size: 0.82rem;
+  color: var(--muted);
+}
+
+.auth-form input {
+  padding: 0.55rem 0.7rem;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg);
+  color: var(--fg);
+  font-size: 0.9rem;
+}
+
+.auth-form input:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+
+.auth-submit {
+  margin-top: 0.3rem;
+  padding: 0.6rem;
+  border: none;
+  border-radius: 8px;
+  background: var(--accent);
+  color: var(--accent-fg);
+  font-size: 0.9rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.auth-submit:hover {
+  background: var(--accent-hover);
+}
+
+.form-error {
+  margin: 0;
+  padding: 0.5rem 0.7rem;
+  border-radius: 8px;
+  background: var(--error-bg);
+  color: var(--error-fg);
+  font-size: 0.8rem;
 }
 
 /* Scrollbar */

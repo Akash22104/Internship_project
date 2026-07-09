@@ -47,8 +47,8 @@ def _make_answer_fn():
         return AgentResult(answer=response.content, sources=["employees.json", "assets.json"])
 
     def stream(question: str):
-        """Streaming variant: yields {"sources": [...]} once, then {"delta": str} chunks."""
-        yield {"sources": ["employees.json", "assets.json"]}
+        """Streaming variant: yields {"sources": [...], "chunks": []} once, then {"delta": str} chunks."""
+        yield {"sources": ["employees.json", "assets.json"], "chunks": []}
         for chunk in llm.stream([("system", prompt), ("human", question)]):
             if chunk.content:
                 yield {"delta": chunk.content}

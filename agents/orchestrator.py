@@ -131,7 +131,11 @@ def _retrieve_and_answer(state: GraphState) -> GraphState:
     for domain in state["route"]:
         answer_fn, _ = AGENT_REGISTRY[domain]
         result = answer_fn(state["standalone_question"])
-        agent_answers[domain] = {"answer": result.answer, "sources": result.sources}
+        agent_answers[domain] = {
+            "answer": result.answer,
+            "sources": result.sources,
+            "chunks": getattr(result, "chunks", []),
+        }
     return {**state, "agent_answers": agent_answers}
 
 
@@ -222,6 +226,7 @@ def ask_stream(question: str, history: list[Turn] | None = None):
     yield {"type": "routing", "route": state["route"], "standalone_question": state["standalone_question"]}
 
     parts: list[str] = []
+    retrieved_chunks: list[dict] = []
     if len(state["route"]) == 1:
         domain = state["route"][0]
         answer_fn, _ = AGENT_REGISTRY[domain]
@@ -229,6 +234,7 @@ def ask_stream(question: str, history: list[Turn] | None = None):
         for event in answer_fn.stream(state["standalone_question"]):
             if "sources" in event:
                 sources = event["sources"]
+                retrieved_chunks = [{"domain": domain, **c} for c in event.get("chunks", [])]
             elif "delta" in event:
                 parts.append(event["delta"])
                 yield {"type": "delta", "text": event["delta"]}
@@ -237,11 +243,17 @@ def ask_stream(question: str, history: list[Turn] | None = None):
         yield {"type": "delta", "text": tail}
     else:
         state = _retrieve_and_answer(state)
+        retrieved_chunks = [
+            {"domain": domain, **c}
+            for domain, result in state["agent_answers"].items()
+            for c in result.get("chunks", [])
+        ]
         for chunk in _classifier_llm.stream(_merge_prompt(state)):
             if chunk.content:
                 parts.append(chunk.content)
                 yield {"type": "delta", "text": chunk.content}
 
+    yield {"type": "chunks", "chunks": retrieved_chunks}
     yield {"type": "done", "final_answer": "".join(parts)}
 
 

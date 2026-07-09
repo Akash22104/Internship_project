@@ -36,8 +36,8 @@ def answer(question: str) -> AgentResult:
 
 
 def stream(question: str):
-    """Streaming variant: yields {"sources": [...]} once, then {"delta": str} chunks."""
-    yield {"sources": ["general knowledge"]}
+    """Streaming variant: yields {"sources": [...], "chunks": []} once, then {"delta": str} chunks."""
+    yield {"sources": ["general knowledge"], "chunks": []}
     for chunk in _llm.stream([("system", SYSTEM_PROMPT), ("human", question)]):
         if chunk.content:
             yield {"delta": chunk.content}

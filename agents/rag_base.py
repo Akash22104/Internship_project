@@ -36,6 +36,7 @@ Never invent company-specific facts (policies, names, numbers, URLs)."""
 class AgentResult:
     answer: str
     sources: list[str] = field(default_factory=list)
+    chunks: list[dict] = field(default_factory=list)  # [{"source", "text"}, ...] — the retrieved context
 
 
 def make_rag_agent(domain: str, description: str):
@@ -47,26 +48,27 @@ def make_rag_agent(domain: str, description: str):
     retriever = vectordb.as_retriever(search_kwargs={"k": RETRIEVAL_K})
     llm = get_llm(AGENT_MODEL)
 
-    def _prepare(question: str) -> tuple[str, list[str]]:
-        """Retrieve context and build the system prompt; returns (prompt, sources)."""
+    def _prepare(question: str) -> tuple[str, list[str], list[dict]]:
+        """Retrieve context and build the system prompt; returns (prompt, sources, chunks)."""
         docs = retriever.invoke(question)
         if not docs:
-            return NO_CONTEXT_PROMPT.format(description=description), ["general knowledge"]
+            return NO_CONTEXT_PROMPT.format(description=description), ["general knowledge"], []
 
         context = "\n\n".join(f"[source: {d.metadata['source']}]\n{d.page_content}" for d in docs)
         prompt = SYSTEM_PROMPT.format(description=description, context=context)
         sources = sorted({d.metadata["source"] for d in docs})
-        return prompt, sources
+        chunks = [{"source": d.metadata["source"], "text": d.page_content} for d in docs]
+        return prompt, sources, chunks
 
     def answer(question: str) -> AgentResult:
-        prompt, sources = _prepare(question)
+        prompt, sources, chunks = _prepare(question)
         response = llm.invoke([("system", prompt), ("human", question)])
-        return AgentResult(answer=response.content, sources=sources)
+        return AgentResult(answer=response.content, sources=sources, chunks=chunks)
 
     def stream(question: str):
-        """Streaming variant: yields {"sources": [...]} once, then {"delta": str} chunks."""
-        prompt, sources = _prepare(question)
-        yield {"sources": sources}
+        """Streaming variant: yields {"sources": [...], "chunks": [...]} once, then {"delta": str}."""
+        prompt, sources, chunks = _prepare(question)
+        yield {"sources": sources, "chunks": chunks}
         for chunk in llm.stream([("system", prompt), ("human", question)]):
             if chunk.content:
                 yield {"delta": chunk.content}

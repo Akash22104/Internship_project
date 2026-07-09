@@ -7,5 +7,8 @@ app_name = "chat"
 urlpatterns = [
     path("", views.index, name="index"),
     path("ask/", views.ask_view, name="ask"),
-    path("reset/", views.reset_view, name="reset"),
+    path("feedback/", views.feedback_view, name="feedback"),
+    path("conversations/<int:pk>/", views.conversation_detail, name="conversation"),
+    path("accounts/login/", views.auth_view, name="login"),
+    path("accounts/logout/", views.logout_view, name="logout"),
 ]
