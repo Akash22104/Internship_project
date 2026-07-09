@@ -1,3 +1,13 @@
+---
+title: Multi-Agent RAG Employee Assistant
+emoji: 🤖
+colorFrom: indigo
+colorTo: blue
+sdk: docker
+app_port: 7860
+pinned: false
+---
+
 # Multi-Agent RAG Employee Assistant
 
 A Django chat app that routes employee questions to specialist agents (HR policy, IT

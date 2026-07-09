@@ -150,18 +150,21 @@ def _synthesize(state: GraphState) -> GraphState:
         sources = ", ".join(result["sources"]) or "none"
         return {**state, "final_answer": f"{result['answer']}\n\n_Answered by: {domain} | Sources: {sources}_"}
 
+    response = _classifier_llm.invoke(_merge_prompt(state))
+    return {**state, "final_answer": response.content}
+
+
+def _merge_prompt(state: GraphState) -> str:
     sections = "\n\n".join(
         f"### {domain}\n{result['answer']}\nSources: {', '.join(result['sources'])}"
-        for domain, result in agent_answers.items()
+        for domain, result in state["agent_answers"].items()
     )
-    merge_prompt = f"""Merge these specialist answers into one coherent, well-organized response for the
+    return f"""Merge these specialist answers into one coherent, well-organized response for the
 employee's question: "{state['standalone_question']}"
 
 {sections}
 
 Keep each agent's source citations. Use short headings only if it improves clarity."""
-    response = _classifier_llm.invoke(merge_prompt)
-    return {**state, "final_answer": response.content}
 
 
 def build_graph():
@@ -194,6 +197,52 @@ def ask(question: str, history: list[Turn] | None = None) -> GraphState:
             "final_answer": "",
         }
     )
+
+
+def ask_stream(question: str, history: list[Turn] | None = None):
+    """Generator variant of `ask` for streaming UIs.
+
+    Yields dicts: {"type": "routing", "route": [...], "standalone_question": str} once,
+    then {"type": "delta", "text": str} per token chunk,
+    then {"type": "done", "final_answer": str} last.
+
+    Single-agent questions stream the specialist's answer token-by-token; multi-agent
+    questions run the specialists to completion, then stream the merge step.
+    """
+    state: GraphState = {
+        "question": question,
+        "history": history or [],
+        "standalone_question": "",
+        "route": [],
+        "agent_answers": {},
+        "final_answer": "",
+    }
+    state = _condense_question(state)
+    state = _classify(state)
+    yield {"type": "routing", "route": state["route"], "standalone_question": state["standalone_question"]}
+
+    parts: list[str] = []
+    if len(state["route"]) == 1:
+        domain = state["route"][0]
+        answer_fn, _ = AGENT_REGISTRY[domain]
+        sources: list[str] = []
+        for event in answer_fn.stream(state["standalone_question"]):
+            if "sources" in event:
+                sources = event["sources"]
+            elif "delta" in event:
+                parts.append(event["delta"])
+                yield {"type": "delta", "text": event["delta"]}
+        tail = f"\n\n_Answered by: {domain} | Sources: {', '.join(sources) or 'none'}_"
+        parts.append(tail)
+        yield {"type": "delta", "text": tail}
+    else:
+        state = _retrieve_and_answer(state)
+        for chunk in _classifier_llm.stream(_merge_prompt(state)):
+            if chunk.content:
+                parts.append(chunk.content)
+                yield {"type": "delta", "text": chunk.content}
+
+    yield {"type": "done", "final_answer": "".join(parts)}
 
 
 def _repl() -> None:

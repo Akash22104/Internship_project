@@ -125,7 +125,11 @@ function resolveAssistantMessage(row, { answer, isError, route, resolvedNote }) 
   } else {
     bubble.innerHTML = renderMarkdown(answer);
   }
+  appendMessageMeta(row, { route, resolvedNote });
+}
 
+// Adds the route pills / resolved-note / timestamp footer under an already-filled bubble.
+function appendMessageMeta(row, { route, resolvedNote }) {
   const meta = document.createElement("div");
   meta.className = "msg-meta";
   if (resolvedNote) {
@@ -173,20 +177,59 @@ async function sendQuestion(question) {
       },
       body: JSON.stringify({ question }),
     });
-    const data = await response.json();
 
-    if (!response.ok) {
+    // Validation/config errors still come back as plain JSON.
+    const contentType = response.headers.get("Content-Type") || "";
+    if (!response.ok || contentType.includes("application/json")) {
+      const data = await response.json();
       resolveAssistantMessage(pendingRow, { answer: `Error: ${data.error || "something went wrong."}`, isError: true });
-    } else {
-      let resolvedNote = "";
-      if (data.standalone_question && data.standalone_question !== question) {
-        resolvedNote = `Resolved to: "${data.standalone_question}"`;
+      return;
+    }
+
+    // Streaming NDJSON: one JSON event per line (routing -> delta* -> done).
+    const bubble = pendingRow.querySelector(".msg");
+    let accumulated = "";
+    let route = [];
+    let resolvedNote = "";
+    let errored = false;
+
+    const handleEvent = (event) => {
+      if (event.type === "routing") {
+        route = event.route || [];
+        if (event.standalone_question && event.standalone_question !== question) {
+          resolvedNote = `Resolved to: "${event.standalone_question}"`;
+        }
+      } else if (event.type === "delta") {
+        accumulated += event.text;
+        bubble.classList.remove("pending");
+        bubble.innerHTML = renderMarkdown(accumulated);
+        chatLog.scrollTop = chatLog.scrollHeight;
+      } else if (event.type === "error") {
+        errored = true;
+        bubble.classList.remove("pending");
+        bubble.classList.add("error");
+        bubble.textContent = `Error: ${event.error}`;
       }
-      resolveAssistantMessage(pendingRow, {
-        answer: data.final_answer,
-        route: data.route,
-        resolvedNote,
-      });
+    };
+
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = "";
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      const lines = buffer.split("\n");
+      buffer = lines.pop(); // keep any incomplete trailing line
+      for (const line of lines) {
+        if (line.trim()) handleEvent(JSON.parse(line));
+      }
+    }
+    if (buffer.trim()) handleEvent(JSON.parse(buffer));
+
+    if (!errored) {
+      bubble.classList.remove("pending");
+      appendMessageMeta(pendingRow, { route, resolvedNote });
     }
   } catch (err) {
     resolveAssistantMessage(pendingRow, { answer: `Error: ${err.message}`, isError: true });

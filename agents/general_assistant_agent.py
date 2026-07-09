@@ -33,3 +33,14 @@ _llm = get_llm(AGENT_MODEL)
 def answer(question: str) -> AgentResult:
     response = _llm.invoke([("system", SYSTEM_PROMPT), ("human", question)])
     return AgentResult(answer=response.content, sources=["general knowledge"])
+
+
+def stream(question: str):
+    """Streaming variant: yields {"sources": [...]} once, then {"delta": str} chunks."""
+    yield {"sources": ["general knowledge"]}
+    for chunk in _llm.stream([("system", SYSTEM_PROMPT), ("human", question)]):
+        if chunk.content:
+            yield {"delta": chunk.content}
+
+
+answer.stream = stream

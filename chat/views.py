@@ -1,6 +1,6 @@
 import json
 
-from django.http import JsonResponse
+from django.http import JsonResponse, StreamingHttpResponse
 from django.shortcuts import render
 from django.views.decorators.http import require_GET, require_POST
 
@@ -35,18 +35,28 @@ def ask_view(request):
     if not question:
         return JsonResponse({"error": "Question must not be empty."}, status=400)
 
-    from agents.orchestrator import ask  # imported lazily so a missing key never crashes the app on load
+    from agents.orchestrator import ask_stream  # imported lazily so a missing key never crashes the app on load
 
     history = request.session.get(SESSION_HISTORY_KEY, [])
-    result = ask(question, history=history)
 
-    history.append({"question": question, "answer": result["final_answer"]})
-    request.session[SESSION_HISTORY_KEY] = history
+    def event_stream():
+        final_answer = ""
+        try:
+            for event in ask_stream(question, history=history):
+                if event["type"] == "done":
+                    final_answer = event["final_answer"]
+                yield json.dumps(event) + "\n"
+        except Exception as exc:  # surface the error to the client instead of a dropped connection
+            yield json.dumps({"type": "error", "error": str(exc)}) + "\n"
+            return
 
-    return JsonResponse(
-        {
-            "standalone_question": result["standalone_question"],
-            "route": result["route"],
-            "final_answer": result["final_answer"],
-        }
-    )
+        # Persist the turn. The session middleware saves before the streaming body runs,
+        # so we must save explicitly once the answer is complete.
+        history.append({"question": question, "answer": final_answer})
+        request.session[SESSION_HISTORY_KEY] = history
+        request.session.save()
+
+    response = StreamingHttpResponse(event_stream(), content_type="application/x-ndjson")
+    response["Cache-Control"] = "no-cache"
+    response["X-Accel-Buffering"] = "no"  # disable proxy buffering (nginx & friends)
+    return response

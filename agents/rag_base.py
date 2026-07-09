@@ -47,18 +47,29 @@ def make_rag_agent(domain: str, description: str):
     retriever = vectordb.as_retriever(search_kwargs={"k": RETRIEVAL_K})
     llm = get_llm(AGENT_MODEL)
 
-    def answer(question: str) -> AgentResult:
+    def _prepare(question: str) -> tuple[str, list[str]]:
+        """Retrieve context and build the system prompt; returns (prompt, sources)."""
         docs = retriever.invoke(question)
         if not docs:
-            prompt = NO_CONTEXT_PROMPT.format(description=description)
-            response = llm.invoke([("system", prompt), ("human", question)])
-            return AgentResult(answer=response.content, sources=["general knowledge"])
+            return NO_CONTEXT_PROMPT.format(description=description), ["general knowledge"]
 
         context = "\n\n".join(f"[source: {d.metadata['source']}]\n{d.page_content}" for d in docs)
         prompt = SYSTEM_PROMPT.format(description=description, context=context)
-        response = llm.invoke([("system", prompt), ("human", question)])
-
         sources = sorted({d.metadata["source"] for d in docs})
+        return prompt, sources
+
+    def answer(question: str) -> AgentResult:
+        prompt, sources = _prepare(question)
+        response = llm.invoke([("system", prompt), ("human", question)])
         return AgentResult(answer=response.content, sources=sources)
 
+    def stream(question: str):
+        """Streaming variant: yields {"sources": [...]} once, then {"delta": str} chunks."""
+        prompt, sources = _prepare(question)
+        yield {"sources": sources}
+        for chunk in llm.stream([("system", prompt), ("human", question)]):
+            if chunk.content:
+                yield {"delta": chunk.content}
+
+    answer.stream = stream
     return answer
