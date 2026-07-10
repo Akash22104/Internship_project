@@ -1,0 +1,157 @@
+\documentclass{beamer}
+\usetheme{default}
+\setbeamertemplate{navigation symbols}{}
+\setbeamertemplate{footline}[frame number]
+\definecolor{maincolor}{RGB}{0,150,150}
+\definecolor{refblue}{RGB}{0,0,238}
+\definecolor{reforange}{RGB}{230,126,34}
+\setbeamercolor{frametitle}{fg=white,bg=maincolor}
+\setbeamerfont{frametitle}{series=\bfseries}
+\setbeamercolor{item}{fg=maincolor}
+\setbeamertemplate{itemize items}[ball]
+\setbeamertemplate{enumerate items}[ball]
+\setbeamertemplate{frametitle}{%
+  \vskip-1pt%
+  \begin{beamercolorbox}[wd=\paperwidth,ht=3.6ex,dp=1.4ex,leftskip=0.6em]{frametitle}%
+    \usebeamerfont{frametitle}\insertframetitle%
+  \end{beamercolorbox}%
+}
+\setbeamertemplate{title page}{%
+  \vskip1.2em%
+  \begin{center}
+  \colorbox{maincolor}{%
+    \begin{minipage}{0.95\linewidth}
+      \centering\vspace{2mm}
+      \color{white}\bfseries\large\inserttitle
+      \vspace{2mm}
+    \end{minipage}%
+  }
+  \vskip2em
+  {\insertauthor}\\[0.6em]
+  {\insertinstitute}
+  \end{center}
+}
+\title{Multi-Agent RAG-Based Intelligent Employee Assistance System}
+\author{Akash S (CB.PS.I5DAS22104)}
+\institute{Department of Mathematics}
+\date{}
+\begin{document}
+
+% ---------- Slide 1: Title ----------
+\begin{frame}
+\titlepage
+\end{frame}
+
+% ---------- Slide 2: Introduction ----------
+\begin{frame}{Introduction}
+\begin{itemize}
+    \item This project builds an intelligent employee assistance system
+    combining multiple specialized AI agents with Retrieval-Augmented
+    Generation (RAG) to answer workplace queries accurately.
+    \item The purpose is to reduce dependency on manual HR/IT support, cut
+    down query resolution time, and minimize hallucinated responses common
+    in standalone LLM chatbots.
+    \item A central supervisor (orchestrator) agent resolves follow-up
+    questions against conversation history, classifies intent, and routes
+    each query to the most relevant specialists: HR policy, IT helpdesk,
+    technical documentation, project knowledge, or people \& asset lookup.
+    \item A general-assistant fallback handles queries outside all domains,
+    so no reasonable question goes unanswered, while document-backed
+    agents ground every answer in their own vectorized knowledge base and
+    cite their sources.
+    \item The multi-agent design allows independent scaling and clearer
+    accountability compared to a single monolithic chatbot.
+\end{itemize}
+\end{frame}
+
+% ---------- Slide 3: Literature Survey ----------
+\begin{frame}{Literature Survey}
+\textbf{\textcolor{maincolor}{Retrieval-Augmented Generation:}}
+\begin{itemize}
+    \item Lewis et al. (2020): Combined parametric and non-parametric
+    memory to ground LLM generation in retrieved documents.
+\end{itemize}
+\textbf{\textcolor{maincolor}{LLM Agents and Reasoning:}}
+\begin{itemize}
+    \item Yao et al. (2023): ReAct interleaves reasoning traces with
+    actions, letting an agent query external tools mid-thought.
+    \item Guo et al. (2024): Surveyed LLM-based multi-agent systems,
+    covering profiling, communication, and capability acquisition.
+\end{itemize}
+\textbf{\textcolor{maincolor}{Multi-Agent Frameworks:}}
+\begin{itemize}
+    \item Wu et al. (2023): AutoGen enables customizable, conversable
+    agents that collaborate through automated agent chat.
+    \item Chen et al. (2024): AgentVerse showed emergent collaborative
+    behaviours when LLM agents work in groups.
+\end{itemize}
+\end{frame}
+
+% ---------- Slide 4: System Architecture ----------
+\begin{frame}{System Architecture and Methodology}
+\textbf{\textcolor{maincolor}{Orchestration pipeline (LangGraph):}}
+\begin{itemize}
+    \item Condense follow-up $\rightarrow$ classify intent (Llama-3.1-8B
+    router) $\rightarrow$ route to specialist agents (Llama-3.3-70B via
+    Groq) $\rightarrow$ synthesize multi-agent answers with citations.
+\end{itemize}
+\textbf{\textcolor{maincolor}{Retrieval pipeline (per agent):}}
+\begin{itemize}
+    \item Hybrid search: BM25 keyword scores fused with MiniLM vector
+    similarity (Chroma) via reciprocal-rank fusion.
+    \item Cross-encoder reranking (ms-marco-MiniLM): top-20 candidates
+    rescored, best 4 kept; relevance gating drops low-scoring chunks to
+    curb hallucination.
+\end{itemize}
+\textbf{\textcolor{maincolor}{Application layer (Django):}}
+\begin{itemize}
+    \item Token-streamed chat UI, per-user conversation history,
+    thumbs-up/down feedback capture, retrieved-chunk transparency panel,
+    and live PDF/DOCX document ingestion into the knowledge base.
+\end{itemize}
+\end{frame}
+
+% ---------- Slide 5: Expected Outcome and Goal ----------
+\begin{frame}{Expected Outcome and Goal}
+\begin{itemize}
+    \item A working prototype of a multi-agent RAG assistant integrated
+    with a company knowledge base (HR policies, IT documentation, technical
+    docs, project knowledge) that resolves queries faster and more
+    accurately than a single-LLM baseline.
+    \item An orchestration layer that dynamically routes each query to the
+    correct specialist agent(s) and merges multi-agent responses into a
+    single coherent, source-cited answer.
+    \item Evaluation of the system using routing accuracy, retrieval
+    precision, answer faithfulness, and hallucination-rate metrics,
+    benchmarked against a non-RAG baseline chatbot, supplemented by
+    collected user feedback (thumbs up/down) per answer.
+    \item The system can be extended with real-time ticketing integration,
+    Slack/Teams deployment, and continuous feedback-based tuning of the
+    retrieval pipeline for long-term accuracy improvement.
+\end{itemize}
+\end{frame}
+
+% ---------- Slide 6: References ----------
+\begin{frame}{References}
+\small
+\begin{enumerate}
+    \item \textcolor{refblue}{Lewis, P., et al.}
+    \textcolor{reforange}{``Retrieval-Augmented Generation for
+    Knowledge-Intensive NLP Tasks,''} \textit{NeurIPS}, 33, 2020.
+    \item \textcolor{refblue}{Yao, S., et al.}
+    \textcolor{reforange}{``ReAct: Synergizing Reasoning and Acting in
+    Language Models,''} \textit{ICLR}, 2023.
+    \item \textcolor{refblue}{Wu, Q., et al.}
+    \textcolor{reforange}{``AutoGen: Enabling Next-Gen LLM Applications
+    via Multi-Agent Conversation Framework,''} \textit{arXiv:2308.08155},
+    2023.
+    \item \textcolor{refblue}{Chen, W., et al.}
+    \textcolor{reforange}{``AgentVerse: Facilitating Multi-Agent
+    Collaboration and Exploring Emergent Behaviors,''} \textit{ICLR}, 2024.
+    \item \textcolor{refblue}{Guo, T., et al.}
+    \textcolor{reforange}{``Large Language Model based Multi-Agents: A
+    Survey of Progress and Challenges,''} \textit{IJCAI}, 2024.
+\end{enumerate}
+\end{frame}
+
+\end{document}

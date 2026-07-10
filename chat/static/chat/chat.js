@@ -185,6 +185,13 @@ function attachSourcesPanel(row, chunks) {
     const header = document.createElement("div");
     header.className = "source-chunk-header";
     header.textContent = `${agentLabel(chunk.domain)} · ${chunk.source}`;
+    if (typeof chunk.score === "number") {
+      const badge = document.createElement("span");
+      badge.className = "score-badge";
+      badge.textContent = `${Math.round(chunk.score * 100)}% match`;
+      badge.title = "Cross-encoder relevance score";
+      header.appendChild(badge);
+    }
     const body = document.createElement("pre");
     body.textContent = chunk.text;
     item.appendChild(header);
@@ -574,5 +581,43 @@ bindSuggestionChips();
 document.querySelectorAll(".conv-item").forEach(bindConvItem);
 
 newChatBtn.addEventListener("click", startNewChat);
+
+/* ---------- Document upload (staff only) ---------- */
+
+const uploadBtn = document.getElementById("upload-btn");
+if (uploadBtn) {
+  const uploadDialog = document.getElementById("upload-dialog");
+  const uploadForm = document.getElementById("upload-form");
+  const uploadStatus = document.getElementById("upload-status");
+
+  uploadBtn.addEventListener("click", () => {
+    uploadStatus.textContent = "";
+    uploadDialog.showModal();
+  });
+
+  document.getElementById("upload-cancel").addEventListener("click", () => uploadDialog.close());
+
+  uploadForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const formData = new FormData(uploadForm);
+    uploadStatus.textContent = "Uploading & indexing... (this can take a moment)";
+    try {
+      const res = await fetch("/upload/", {
+        method: "POST",
+        headers: { "X-CSRFToken": csrfToken },
+        body: formData,
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        uploadStatus.textContent = data.error || "Upload failed.";
+        return;
+      }
+      uploadStatus.textContent = `✓ Indexed ${data.chunks_added} chunk${data.chunks_added === 1 ? "" : "s"} from "${data.source}" — ask away!`;
+      uploadForm.querySelector("input[type=file]").value = "";
+    } catch {
+      uploadStatus.textContent = "Upload failed — check your connection.";
+    }
+  });
+}
 
 input.focus();

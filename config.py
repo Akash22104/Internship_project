@@ -24,7 +24,15 @@ AGENT_MODEL = "llama-3.3-70b-versatile"
 
 CHUNK_SIZE = 800
 CHUNK_OVERLAP = 120
+
+# Retrieval pipeline: hybrid search fetches RETRIEVAL_FETCH_K candidates (vector + BM25,
+# fused with reciprocal-rank fusion), a cross-encoder reranks them, and the top RETRIEVAL_K
+# that clear RELEVANCE_THRESHOLD are handed to the LLM.
 RETRIEVAL_K = 4
+RETRIEVAL_FETCH_K = 20
+USE_RERANKER = True
+RERANKER_MODEL = "cross-encoder/ms-marco-MiniLM-L-6-v2"
+RELEVANCE_THRESHOLD = 0.30  # min sigmoid(cross-encoder score); chunks below are dropped
 
 # Domains that are backed by a Chroma vector store (loaded from data/<domain>/*)
 VECTOR_DOMAINS = ["hr_policy", "it_helpdesk", "tech_docs", "project_knowledge"]
@@ -55,3 +63,19 @@ def get_embeddings():
     from langchain_huggingface import HuggingFaceEmbeddings
 
     return HuggingFaceEmbeddings(model_name="sentence-transformers/all-MiniLM-L6-v2")
+
+
+@lru_cache(maxsize=1)
+def get_reranker():
+    """Cross-encoder reranker (runs locally), or None if disabled/unavailable.
+
+    Cached so all agents share one model instance. ~80MB download on first use.
+    """
+    if not USE_RERANKER:
+        return None
+    try:
+        from sentence_transformers import CrossEncoder
+
+        return CrossEncoder(RERANKER_MODEL)
+    except Exception:
+        return None

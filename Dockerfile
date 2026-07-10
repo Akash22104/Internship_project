@@ -20,6 +20,9 @@ COPY --chown=user . .
 # this also bakes the sentence-transformers model download into the image).
 RUN python -m ingestion.build_vectorstores
 
+# Pre-download the cross-encoder reranker so first query isn't slow.
+RUN python -c "from config import get_reranker; get_reranker()"
+
 # Collect static files for whitenoise.
 RUN DJANGO_DEBUG=0 python manage.py collectstatic --noinput
 

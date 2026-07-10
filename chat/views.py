@@ -1,4 +1,6 @@
 import json
+import re
+from pathlib import Path
 
 from django.contrib.auth import login as auth_login
 from django.contrib.auth import logout as auth_logout
@@ -8,7 +10,7 @@ from django.http import JsonResponse, StreamingHttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_GET, require_POST
 
-from config import GROQ_API_KEY
+from config import DATA_DIR, GROQ_API_KEY, VECTOR_DOMAINS
 
 from .models import Conversation, Message
 
@@ -123,6 +125,54 @@ def feedback_view(request):
     message.feedback = value
     message.save(update_fields=["feedback"])
     return JsonResponse({"ok": True, "feedback": message.feedback})
+
+
+@login_required
+@require_POST
+def upload_doc(request):
+    """Staff-only: index an uploaded document into a domain's vector store, live."""
+    if not request.user.is_staff:
+        return JsonResponse({"error": "Only staff accounts can upload documents."}, status=403)
+
+    from ingestion.upload import SUPPORTED_EXTENSIONS, index_file  # lazy: pulls in chroma/embeddings
+
+    domain = request.POST.get("domain", "")
+    if domain not in VECTOR_DOMAINS:
+        return JsonResponse({"error": f"domain must be one of: {', '.join(VECTOR_DOMAINS)}"}, status=400)
+
+    upload = request.FILES.get("file")
+    if not upload:
+        return JsonResponse({"error": "No file provided."}, status=400)
+
+    suffix = Path(upload.name).suffix.lower()
+    if suffix not in SUPPORTED_EXTENSIONS:
+        return JsonResponse(
+            {"error": f"Unsupported file type '{suffix}'. Allowed: {', '.join(sorted(SUPPORTED_EXTENSIONS))}"},
+            status=400,
+        )
+
+    safe_name = re.sub(r"[^\w.\- ]", "_", Path(upload.name).name)
+    dest_dir = DATA_DIR / domain / "uploads"
+    dest_dir.mkdir(parents=True, exist_ok=True)
+    dest = dest_dir / safe_name
+    with open(dest, "wb") as f:
+        for chunk in upload.chunks():
+            f.write(chunk)
+
+    try:
+        chunks_added = index_file(domain, dest)
+    except ValueError as exc:
+        dest.unlink(missing_ok=True)
+        return JsonResponse({"error": str(exc)}, status=400)
+
+    # Rebuild that agent's BM25 index so the new document is keyword-searchable immediately.
+    from agents.orchestrator import AGENT_REGISTRY
+
+    refresh = getattr(AGENT_REGISTRY[domain][0], "refresh", None)
+    if refresh:
+        refresh()
+
+    return JsonResponse({"ok": True, "source": safe_name, "chunks_added": chunks_added})
 
 
 def _build_history(conversation) -> list[dict]:

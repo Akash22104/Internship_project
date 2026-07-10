@@ -172,6 +172,84 @@ body {
 .new-chat-btn:hover { filter: brightness(1.08); box-shadow: 0 6px 20px rgba(99, 102, 241, 0.45); }
 .new-chat-btn:active { transform: scale(0.97); }
 
+.upload-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  padding: 0.55rem;
+  border: 1px dashed var(--border);
+  border-radius: 12px;
+  background: transparent;
+  color: var(--muted);
+  font-family: inherit;
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: color 0.15s, border-color 0.15s, background 0.15s;
+}
+
+.upload-btn:hover {
+  color: var(--accent-soft-fg);
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+#upload-dialog {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  color: var(--fg);
+  box-shadow: var(--shadow);
+  padding: 1.5rem;
+  width: min(400px, 92vw);
+  font-family: var(--font);
+}
+
+#upload-dialog::backdrop { background: rgba(0, 0, 0, 0.45); }
+
+#upload-dialog h3 { margin: 0 0 1rem; font-size: 1rem; }
+
+#upload-dialog label {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  margin-bottom: 0.9rem;
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+#upload-dialog select,
+#upload-dialog input[type="file"] {
+  padding: 0.55rem 0.7rem;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface-2);
+  color: var(--fg);
+  font-family: inherit;
+  font-size: 0.88rem;
+}
+
+#upload-status { min-height: 1.1em; margin: 0 0 0.6rem; font-size: 0.82rem; color: var(--accent-soft-fg); }
+
+.dialog-actions { display: flex; justify-content: flex-end; gap: 0.5rem; }
+
+.ghost-dialog-btn {
+  padding: 0.55rem 0.9rem;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: transparent;
+  color: var(--muted);
+  font-family: inherit;
+  font-size: 0.85rem;
+  cursor: pointer;
+}
+
+.ghost-dialog-btn:hover { color: var(--fg); border-color: var(--muted); }
+
+.dialog-submit { margin-top: 0; padding: 0.55rem 1rem; font-size: 0.85rem; }
+
 .search-wrap {
   display: flex;
   align-items: center;
@@ -664,9 +742,22 @@ main#chat-log {
 .source-chunk + .source-chunk { border-top: 1px dashed var(--border); }
 
 .source-chunk-header {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
   font-weight: 700;
   color: var(--accent-soft-fg);
   margin-bottom: 0.3rem;
+}
+
+.score-badge {
+  padding: 0.1rem 0.5rem;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent-soft-fg);
+  font-size: 0.68rem;
+  font-weight: 600;
 }
 
 .source-chunk pre {
