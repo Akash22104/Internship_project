@@ -130,10 +130,7 @@ def feedback_view(request):
 @login_required
 @require_POST
 def upload_doc(request):
-    """Staff-only: index an uploaded document into a domain's vector store, live."""
-    if not request.user.is_staff:
-        return JsonResponse({"error": "Only staff accounts can upload documents."}, status=403)
-
+    """Index an uploaded document into a domain's vector store, live (any logged-in user)."""
     from ingestion.upload import SUPPORTED_EXTENSIONS, index_file  # lazy: pulls in chroma/embeddings
 
     domain = request.POST.get("domain", "")

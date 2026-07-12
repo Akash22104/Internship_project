@@ -27,12 +27,10 @@
         New chat
       </button>
 
-      {% if request.user.is_staff %}
-        <button type="button" id="upload-btn" class="upload-btn">
-          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12"/></svg>
-          Upload document
-        </button>
-      {% endif %}
+      <button type="button" id="upload-btn" class="upload-btn">
+        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12"/></svg>
+        Upload document
+      </button>
 
       <div class="search-wrap">
         <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
@@ -132,8 +130,7 @@
     </div>
   </div>
 
-  {% if request.user.is_staff %}
-    <dialog id="upload-dialog">
+  <dialog id="upload-dialog">
       <form id="upload-form">
         <h3>Add a document to the knowledge base</h3>
         <label>Domain
@@ -154,7 +151,6 @@
         </div>
       </form>
     </dialog>
-  {% endif %}
 
   <script src="{% static 'chat/chat.js' %}?v=4"></script>
 </body>
