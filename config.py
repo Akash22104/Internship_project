@@ -22,8 +22,21 @@ USE_VOYAGE_EMBEDDINGS = False
 ORCHESTRATOR_MODEL = "llama-3.1-8b-instant"
 AGENT_MODEL = "llama-3.3-70b-versatile"
 
-CHUNK_SIZE = 800
+CHUNK_SIZE = 800  # legacy single-level size (kept for reference)
 CHUNK_OVERLAP = 120
+
+# Two-level (parent/child) chunking. Parents are split at natural boundaries (markdown
+# headers, paragraphs, sentences) and are what the LLM reads; small overlapping children
+# are what gets embedded and searched.
+PARENT_CHUNK_SIZE = 1600
+CHILD_CHUNK_SIZE = 350
+CHILD_CHUNK_OVERLAP = 80
+NATURAL_SEPARATORS = ["\n## ", "\n### ", "\n\n", "\n", ". ", " ", ""]
+
+# Sentence-window retrieval: a child hit is expanded by this many characters of its
+# parent on each side. Parents at/below PARENT_FULL_THRESHOLD are sent whole instead.
+WINDOW_CHARS = 400
+PARENT_FULL_THRESHOLD = 1200
 
 # Retrieval pipeline: hybrid search fetches RETRIEVAL_FETCH_K candidates (vector + BM25,
 # fused with reciprocal-rank fusion), a cross-encoder reranks them, and the top RETRIEVAL_K

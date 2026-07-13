@@ -6,9 +6,9 @@ from pathlib import Path
 
 from langchain_chroma import Chroma
 from langchain_core.documents import Document
-from langchain_text_splitters import RecursiveCharacterTextSplitter
 
-from config import CHROMA_DIR, CHUNK_OVERLAP, CHUNK_SIZE, get_embeddings
+from config import CHROMA_DIR, get_embeddings
+from ingestion.chunking import chunk_documents, save_parents
 
 SUPPORTED_EXTENSIONS = {".pdf", ".docx", ".md", ".txt"}
 
@@ -36,13 +36,13 @@ def index_file(domain: str, path: Path) -> int:
         raise ValueError("No text could be extracted from the file.")
 
     doc = Document(page_content=text, metadata={"source": path.name, "domain": domain})
-    splitter = RecursiveCharacterTextSplitter(chunk_size=CHUNK_SIZE, chunk_overlap=CHUNK_OVERLAP)
-    chunks = splitter.split_documents([doc])
+    parents, children = chunk_documents([doc])
 
     vectordb = Chroma(
         collection_name=domain,
         embedding_function=get_embeddings(),
         persist_directory=str(CHROMA_DIR / domain),
     )
-    vectordb.add_documents(chunks)
-    return len(chunks)
+    vectordb.add_documents(children)
+    save_parents(domain, parents, merge=True)  # keep existing parents, add the new ones
+    return len(children)

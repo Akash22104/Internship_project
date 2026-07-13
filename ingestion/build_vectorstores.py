@@ -4,16 +4,15 @@ Run with: `python -m ingestion.build_vectorstores`
 """
 
 from langchain_chroma import Chroma
-from langchain_text_splitters import RecursiveCharacterTextSplitter
 
-from config import CHROMA_DIR, CHUNK_OVERLAP, CHUNK_SIZE, VECTOR_DOMAINS, get_embeddings
+from config import CHROMA_DIR, VECTOR_DOMAINS, get_embeddings
+from ingestion.chunking import chunk_documents, save_parents
 from ingestion.loaders import DOMAIN_LOADERS
 
 
 def build_domain_store(domain: str, embeddings) -> None:
     docs = DOMAIN_LOADERS[domain]()
-    splitter = RecursiveCharacterTextSplitter(chunk_size=CHUNK_SIZE, chunk_overlap=CHUNK_OVERLAP)
-    chunks = splitter.split_documents(docs)
+    parents, children = chunk_documents(docs)
 
     persist_dir = str(CHROMA_DIR / domain)
 
@@ -23,12 +22,13 @@ def build_domain_store(domain: str, embeddings) -> None:
     existing.delete_collection()
 
     Chroma.from_documents(
-        documents=chunks,
+        documents=children,
         embedding=embeddings,
         persist_directory=persist_dir,
         collection_name=domain,
     )
-    print(f"[{domain}] indexed {len(docs)} docs -> {len(chunks)} chunks -> {persist_dir}")
+    save_parents(domain, parents)
+    print(f"[{domain}] indexed {len(docs)} docs -> {len(parents)} parents / {len(children)} children -> {persist_dir}")
 
 
 def main() -> None:

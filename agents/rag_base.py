@@ -1,14 +1,18 @@
 """Shared retrieval + answer logic used by every vector-backed specialist agent.
 
 Retrieval pipeline (per question):
-1. Hybrid search — vector similarity (Chroma) AND BM25 keyword scoring, fused with
-   reciprocal-rank fusion (RRF). Exact terms (error codes, form names) match via BM25
-   even when embeddings miss them.
-2. Reranking — a local cross-encoder scores every (question, chunk) pair and keeps the
+1. Hybrid search over CHILD chunks — vector similarity (Chroma) AND BM25 keyword
+   scoring, fused with reciprocal-rank fusion (RRF). Small children give sharp matches;
+   exact terms (error codes, form names) match via BM25 even when embeddings miss them.
+2. Reranking — a local cross-encoder scores every (question, child) pair and keeps the
    top RETRIEVAL_K. Much more precise than raw embedding distance.
-3. Relevance gating — chunks scoring below RELEVANCE_THRESHOLD are dropped. If none
+3. Relevance gating — children scoring below RELEVANCE_THRESHOLD are dropped. If none
    survive, the agent says the documents don't cover it (then answers from clearly
    marked general knowledge) instead of hallucinating from irrelevant context.
+4. Parent/window expansion — each surviving child hit is expanded before reaching the
+   LLM: small parents are sent whole (parent-child retrieval); large parents contribute
+   a sentence window of ±WINDOW_CHARS around the hit. Overlapping windows in the same
+   parent are merged.
 """
 
 import math
@@ -20,13 +24,16 @@ from langchain_core.documents import Document
 from config import (
     AGENT_MODEL,
     CHROMA_DIR,
+    PARENT_FULL_THRESHOLD,
     RELEVANCE_THRESHOLD,
     RETRIEVAL_FETCH_K,
     RETRIEVAL_K,
+    WINDOW_CHARS,
     get_embeddings,
     get_llm,
     get_reranker,
 )
+from ingestion.chunking import load_parents
 
 SYSTEM_PROMPT = """You are a specialist assistant for "{description}" at this company.
 
@@ -66,15 +73,18 @@ class HybridRetriever:
     immediately (call .refresh() after adding documents to the collection).
     """
 
-    def __init__(self, vectordb: Chroma, fetch_k: int):
+    def __init__(self, vectordb: Chroma, fetch_k: int, domain: str):
         self.vectordb = vectordb
         self.fetch_k = fetch_k
+        self.domain = domain
+        self.parents: dict = {}
         self._bm25 = None
         self._docs: list[Document] = []
         self.refresh()
 
     def refresh(self) -> None:
-        """(Re)build the in-memory BM25 index from the Chroma collection's documents."""
+        """(Re)build the in-memory BM25 index and reload the parent-chunk store."""
+        self.parents = load_parents(self.domain)
         data = self.vectordb.get()
         texts = data.get("documents") or []
         metas = data.get("metadatas") or []
@@ -125,34 +135,78 @@ def _rerank_and_gate(question: str, docs: list[Document]) -> list[tuple[Document
     return [(doc, prob) for doc, prob in ranked[:RETRIEVAL_K] if prob >= RELEVANCE_THRESHOLD]
 
 
+def _expand_to_context(scored: list[tuple[Document, float | None]], parents: dict) -> list[dict]:
+    """Turn scored CHILD hits into the context units the LLM reads.
+
+    Children from small parents expand to the whole parent (parent-child retrieval);
+    children from large parents expand to a ±WINDOW_CHARS sentence window around the
+    hit. Overlapping windows within the same parent are merged. Children without
+    parent metadata (legacy index) pass through unchanged.
+    """
+    by_parent: dict[str, list] = {}
+    passthrough: list[dict] = []
+
+    for doc, prob in scored:
+        parent_id = doc.metadata.get("parent_id")
+        parent = parents.get(parent_id) if parent_id else None
+        if parent is None:
+            passthrough.append(
+                {"source": doc.metadata.get("source", "unknown"), "text": doc.page_content,
+                 **({"score": round(prob, 3)} if prob is not None else {})}
+            )
+            continue
+        start = int(doc.metadata.get("start", 0))
+        end = int(doc.metadata.get("end", len(doc.page_content)))
+        by_parent.setdefault(parent_id, []).append((start, end, prob))
+
+    units: list[dict] = []
+    for parent_id, hits in by_parent.items():
+        parent = parents[parent_id]
+        text = parent["text"]
+        best = max((p for _, _, p in hits if p is not None), default=None)
+        score = {"score": round(best, 3)} if best is not None else {}
+
+        if len(text) <= PARENT_FULL_THRESHOLD:
+            units.append({"source": parent["source"], "text": text, **score})
+            continue
+
+        # Merge overlapping ±WINDOW_CHARS windows within this parent.
+        windows = sorted((max(0, s - WINDOW_CHARS), min(len(text), e + WINDOW_CHARS)) for s, e, _ in hits)
+        merged = [list(windows[0])]
+        for w_start, w_end in windows[1:]:
+            if w_start <= merged[-1][1]:
+                merged[-1][1] = max(merged[-1][1], w_end)
+            else:
+                merged.append([w_start, w_end])
+        snippet = " [...] ".join(text[s:e].strip() for s, e in merged)
+        units.append({"source": parent["source"], "text": snippet, **score})
+
+    # Highest-relevance context first.
+    units.extend(passthrough)
+    units.sort(key=lambda u: u.get("score", 0), reverse=True)
+    return units
+
+
 def make_rag_agent(domain: str, description: str):
     vectordb = Chroma(
         collection_name=domain,
         embedding_function=get_embeddings(),
         persist_directory=str(CHROMA_DIR / domain),
     )
-    retriever = HybridRetriever(vectordb, fetch_k=RETRIEVAL_FETCH_K)
+    retriever = HybridRetriever(vectordb, fetch_k=RETRIEVAL_FETCH_K, domain=domain)
     llm = get_llm(AGENT_MODEL)
 
     def _prepare(question: str) -> tuple[str, list[str], list[dict]]:
-        """Hybrid retrieve -> rerank -> gate; returns (prompt, sources, chunks)."""
+        """Hybrid retrieve -> rerank -> gate -> expand; returns (prompt, sources, chunks)."""
         candidates = retriever.invoke(question)
         scored = _rerank_and_gate(question, candidates)
         if not scored:
             return NO_CONTEXT_PROMPT.format(description=description), ["general knowledge"], []
 
-        docs = [doc for doc, _ in scored]
-        context = "\n\n".join(f"[source: {d.metadata['source']}]\n{d.page_content}" for d in docs)
+        chunks = _expand_to_context(scored, retriever.parents)
+        context = "\n\n".join(f"[source: {c['source']}]\n{c['text']}" for c in chunks)
         prompt = SYSTEM_PROMPT.format(description=description, context=context)
-        sources = sorted({d.metadata["source"] for d in docs})
-        chunks = [
-            {
-                "source": doc.metadata["source"],
-                "text": doc.page_content,
-                **({"score": round(prob, 3)} if prob is not None else {}),
-            }
-            for doc, prob in scored
-        ]
+        sources = sorted({c["source"] for c in chunks})
         return prompt, sources, chunks
 
     def answer(question: str) -> AgentResult:
