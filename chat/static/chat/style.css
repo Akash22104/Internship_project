@@ -72,6 +72,37 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
+/* AI robot wallpaper — save your image as chat/static/chat/wallpaper.jpg.
+   Falls back to a plain navy gradient if the file is missing. */
+.auth-page {
+  background:
+    linear-gradient(rgba(7, 8, 26, 0.35), rgba(7, 8, 26, 0.45)),
+    url("wallpaper.jpg") center / cover no-repeat fixed,
+    linear-gradient(160deg, #0a0c22, #141939);
+}
+
+[data-theme="dark"] body {
+  background:
+    linear-gradient(rgba(7, 8, 26, 0.72), rgba(7, 8, 26, 0.82)),
+    url("wallpaper.jpg") center / cover no-repeat fixed,
+    #0c0d16;
+}
+
+/* Live wallpaper canvas sits behind everything; content layers above it */
+#bg-canvas {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  opacity: 0.6;
+}
+
+.layout,
+.auth-page {
+  position: relative;
+  z-index: 1;
+}
+
 .grad-text {
   background: var(--grad);
   -webkit-background-clip: text;
@@ -123,7 +154,9 @@ body {
   flex-direction: column;
   gap: 0.85rem;
   border-right: 1px solid var(--border);
-  background: var(--surface);
+  background: var(--glass);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
   padding: 1rem 0.8rem;
   z-index: 30;
 }
@@ -774,7 +807,6 @@ main#chat-log {
 
 #chat-form {
   padding: 0.9rem 1.5rem 0.6rem;
-  background: linear-gradient(to top, var(--bg) 65%, transparent);
 }
 
 .composer {

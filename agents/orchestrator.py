@@ -8,6 +8,8 @@ Run interactively with: `python -m agents.orchestrator` (drops into a multi-turn
 
 import json
 import re
+import time
+from concurrent.futures import ThreadPoolExecutor
 from typing import TypedDict
 
 from langgraph.graph import END, START, StateGraph
@@ -65,77 +67,75 @@ class GraphState(TypedDict):
     final_answer: str
 
 
-def _condense_question(state: GraphState) -> GraphState:
+def _route(state: GraphState) -> GraphState:
+    """One LLM call that both rewrites follow-ups into standalone questions and picks the
+    agent route. (Previously two sequential LLM calls — merged to cut pre-answer latency.)"""
     history = state.get("history") or []
-    if not history:
-        return {**state, "standalone_question": state["question"]}
+    history_block = ""
+    if history:
+        history_text = "\n".join(
+            f"Q: {turn['question']}\nA: {turn['answer']}" for turn in history[-HISTORY_TURNS_FOR_CONDENSING:]
+        )
+        history_block = f"Conversation history (only for resolving follow-up references):\n{history_text}\n\n"
 
-    history_text = "\n".join(
-        f"Q: {turn['question']}\nA: {turn['answer']}" for turn in history[-HISTORY_TURNS_FOR_CONDENSING:]
-    )
-    prompt = f"""Given this conversation history and a follow-up question, rewrite the follow-up as a
-standalone question that includes any context it implicitly relies on (e.g. "what about after
-probation?" following a question about earned leave becomes "What is the earned leave policy after
-probation?"). Do NOT answer the question, only rewrite it. If it's already standalone, return it
-unchanged. If the follow-up is a greeting, thanks, or other small talk that doesn't reference the
-prior conversation (e.g. "hi", "hai", "hello", "thanks"), return it unchanged rather than forcing
-it to relate to the history.
-
-Conversation history:
-{history_text}
-
-Follow-up question: "{state['question']}"
-
-Respond with ONLY the rewritten standalone question, nothing else."""
-
-    response = _classifier_llm.invoke(prompt)
-    standalone = response.content.strip().strip('"')
-    return {**state, "standalone_question": standalone or state["question"]}
-
-
-def _classify(state: GraphState) -> GraphState:
     domain_list = "\n".join(f"- {name}: {desc}" for name, (_, desc) in AGENT_REGISTRY.items())
-    prompt = f"""Classify which specialist agent(s) should answer this employee question.
+    prompt = f"""You route employee questions to specialist agents.
+
+{history_block}Question: "{state['question']}"
+
 Available agents:
 {domain_list}
 
-Examples:
-- "Who knows Kubernetes?" -> ["people_asset"] (asking about a person's skill, not documentation)
-- "What's our Kubernetes deployment process?" -> ["tech_docs"] (asking about documented process)
+Routing examples:
+- "Who knows Kubernetes?" -> ["people_asset"] (a person's skill, not documentation)
+- "What's our Kubernetes deployment process?" -> ["tech_docs"] (documented process)
 - "Do we have a spare laptop?" -> ["people_asset"]
 
-Question: "{state['standalone_question']}"
+Respond with ONLY a JSON object, nothing else:
+{{"question": "<the question rewritten to stand alone given the history; unchanged if already standalone>", "agents": ["<agent_name>", ...]}}
 
-Respond with ONLY a JSON array of agent names from the list above that are relevant
-(e.g. ["hr_policy"] or ["hr_policy", "tech_docs"]). Pick the smallest set that fully answers
-the question. Only pick general_assistant when no specialist domain applies. If nothing
-matches, respond with []."""
+Rules: pick the smallest set of agents that fully answers the question; only pick
+general_assistant when no specialist domain applies. Do NOT answer the question. If the
+question is a greeting, thanks, or small talk (e.g. "hi", "thanks"), keep it unchanged and
+route it to general_assistant."""
 
     response = _classifier_llm.invoke(prompt)
-    match = re.search(r"\[.*?\]", response.content, re.DOTALL)
+    standalone = state["question"]
     route: list[str] = []
+    match = re.search(r"\{.*\}", response.content, re.DOTALL)
     if match:
         try:
-            route = [name for name in json.loads(match.group()) if name in AGENT_REGISTRY]
+            parsed = json.loads(match.group())
+            standalone = (parsed.get("question") or "").strip().strip('"') or state["question"]
+            route = [name for name in parsed.get("agents", []) if name in AGENT_REGISTRY]
         except json.JSONDecodeError:
-            route = []
+            pass
 
     if not route:
         route = [FALLBACK_AGENT]
 
-    return {**state, "route": route}
+    return {**state, "standalone_question": standalone, "route": route}
 
 
 def _retrieve_and_answer(state: GraphState) -> GraphState:
-    agent_answers = {}
-    for domain in state["route"]:
+    """Run all routed agents; multiple agents run in parallel threads."""
+
+    def run(domain: str):
         answer_fn, _ = AGENT_REGISTRY[domain]
         result = answer_fn(state["standalone_question"])
-        agent_answers[domain] = {
+        return domain, {
             "answer": result.answer,
             "sources": result.sources,
             "chunks": getattr(result, "chunks", []),
         }
+
+    route = state["route"]
+    if len(route) == 1:
+        domain, payload = run(route[0])
+        return {**state, "agent_answers": {domain: payload}}
+
+    with ThreadPoolExecutor(max_workers=len(route)) as pool:
+        agent_answers = dict(pool.map(run, route))
     return {**state, "agent_answers": agent_answers}
 
 
@@ -173,14 +173,12 @@ Keep each agent's source citations. Use short headings only if it improves clari
 
 def build_graph():
     graph = StateGraph(GraphState)
-    graph.add_node("condense_question", _condense_question)
-    graph.add_node("classify", _classify)
+    graph.add_node("route", _route)
     graph.add_node("retrieve_and_answer", _retrieve_and_answer)
     graph.add_node("synthesize", _synthesize)
 
-    graph.add_edge(START, "condense_question")
-    graph.add_edge("condense_question", "classify")
-    graph.add_edge("classify", "retrieve_and_answer")
+    graph.add_edge(START, "route")
+    graph.add_edge("route", "retrieve_and_answer")
     graph.add_edge("retrieve_and_answer", "synthesize")
     graph.add_edge("synthesize", END)
 
@@ -221,12 +219,15 @@ def ask_stream(question: str, history: list[Turn] | None = None):
         "agent_answers": {},
         "final_answer": "",
     }
-    state = _condense_question(state)
-    state = _classify(state)
+    t0 = time.perf_counter()
+    state = _route(state)
+    t_route = time.perf_counter() - t0
     yield {"type": "routing", "route": state["route"], "standalone_question": state["standalone_question"]}
 
     parts: list[str] = []
     retrieved_chunks: list[dict] = []
+    t1 = time.perf_counter()
+    first_token_logged = False
     if len(state["route"]) == 1:
         domain = state["route"][0]
         answer_fn, _ = AGENT_REGISTRY[domain]
@@ -236,6 +237,12 @@ def ask_stream(question: str, history: list[Turn] | None = None):
                 sources = event["sources"]
                 retrieved_chunks = [{"domain": domain, **c} for c in event.get("chunks", [])]
             elif "delta" in event:
+                if not first_token_logged:
+                    first_token_logged = True
+                    print(
+                        f"[perf] route={t_route:.2f}s retrieve+rerank+first-token={time.perf_counter() - t1:.2f}s",
+                        flush=True,
+                    )
                 parts.append(event["delta"])
                 yield {"type": "delta", "text": event["delta"]}
         tail = f"\n\n_Answered by: {domain} | Sources: {', '.join(sources) or 'none'}_"

@@ -42,8 +42,8 @@ PARENT_FULL_THRESHOLD = 1200
 # fused with reciprocal-rank fusion), a cross-encoder reranks them, and the top RETRIEVAL_K
 # that clear RELEVANCE_THRESHOLD are handed to the LLM.
 RETRIEVAL_K = 4
-RETRIEVAL_FETCH_K = 20
-USE_RERANKER = True
+RETRIEVAL_FETCH_K = 12  # candidates reranked per question; lower = faster CPU rerank
+USE_RERANKER = True  # set False for fastest responses (skips cross-encoder + gating)
 RERANKER_MODEL = "cross-encoder/ms-marco-MiniLM-L-6-v2"
 RELEVANCE_THRESHOLD = 0.30  # min sigmoid(cross-encoder score); chunks below are dropped
 
