@@ -47,6 +47,11 @@ USE_RERANKER = True  # set False for fastest responses (skips cross-encoder + ga
 RERANKER_MODEL = "cross-encoder/ms-marco-MiniLM-L-6-v2"
 RELEVANCE_THRESHOLD = 0.30  # min sigmoid(cross-encoder score); chunks below are dropped
 
+# Semantic answer cache: near-duplicate questions are answered instantly from memory.
+USE_SEMANTIC_CACHE = True
+SEMANTIC_CACHE_THRESHOLD = 0.95  # min cosine similarity to count as the same question
+SEMANTIC_CACHE_MAX_ENTRIES = 200
+
 # Domains that are backed by a Chroma vector store (loaded from data/<domain>/*)
 VECTOR_DOMAINS = ["hr_policy", "it_helpdesk", "tech_docs", "project_knowledge"]
 

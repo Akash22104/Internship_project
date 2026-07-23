@@ -7,7 +7,7 @@
   <title>Employee Assistant</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="{% static 'chat/style.css' %}?v=6">
+  <link rel="stylesheet" href="{% static 'chat/style.css' %}?v=7">
   <script>
     document.documentElement.dataset.theme =
       localStorage.getItem("theme") || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
@@ -53,6 +53,11 @@
           </div>
         {% endfor %}
       </nav>
+
+      <a href="{% url 'chat:analytics' %}" class="upload-btn" style="text-decoration:none;">
+        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 3v18h18M7 15v3M12 10v8M17 6v12"/></svg>
+        Analytics
+      </a>
 
       <div class="sidebar-footer">
         <span class="user-avatar" aria-hidden="true">{{ request.user.username|first|upper }}</span>
@@ -121,6 +126,9 @@
             placeholder="Ask anything — policies, IT, docs, projects, people..."
             {% if groq_key_missing %}disabled{% endif %}
             required></textarea>
+          <button type="button" id="mic-btn" aria-label="Voice input" title="Speak your question" {% if groq_key_missing %}disabled{% endif %}>
+            <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2M12 19v3"/></svg>
+          </button>
           <button type="submit" id="send-btn" aria-label="Send message" {% if groq_key_missing %}disabled{% endif %}>
             <svg class="icon-send" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4Z"/></svg>
             <svg class="icon-stop" viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>
@@ -145,6 +153,8 @@
         <label>File <small>(.pdf, .docx, .md, .txt)</small>
           <input type="file" name="file" accept=".pdf,.docx,.md,.txt" required>
         </label>
+        <label style="margin-bottom:0.2rem;">Documents in this domain</label>
+        <div class="kb-list" id="kb-list"><span class="kb-tag">Loading...</span></div>
         <p id="upload-status" role="status"></p>
         <div class="dialog-actions">
           <button type="button" id="upload-cancel" class="ghost-dialog-btn">Cancel</button>
@@ -153,7 +163,7 @@
       </form>
     </dialog>
 
-  <script src="{% static 'chat/bg.js' %}?v=6"></script>
-  <script src="{% static 'chat/chat.js' %}?v=6"></script>
+  <script src="{% static 'chat/bg.js' %}?v=7"></script>
+  <script src="{% static 'chat/chat.js' %}?v=7"></script>
 </body>
 </html>

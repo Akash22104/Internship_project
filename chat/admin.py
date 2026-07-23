@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from .models import Conversation, Message
+from .models import Conversation, Message, Ticket
 
 
 class MessageInline(admin.TabularInline):
@@ -25,3 +25,10 @@ class MessageAdmin(admin.ModelAdmin):
     @admin.display(description="content")
     def short_content(self, obj):
         return obj.content[:60]
+
+
+@admin.register(Ticket)
+class TicketAdmin(admin.ModelAdmin):
+    list_display = ("number", "user", "status", "summary", "created_at")
+    list_filter = ("status",)
+    list_editable = ("status",)

@@ -12,7 +12,7 @@ from django.views.decorators.http import require_GET, require_POST
 
 from config import DATA_DIR, GROQ_API_KEY, VECTOR_DOMAINS
 
-from .models import Conversation, Message
+from .models import Conversation, Message, Ticket
 
 HISTORY_TURNS = 6  # how many prior Q/A turns feed the follow-up condenser
 
@@ -163,13 +163,144 @@ def upload_doc(request):
         return JsonResponse({"error": str(exc)}, status=400)
 
     # Rebuild that agent's BM25 index so the new document is keyword-searchable immediately.
+    from agents import semantic_cache
     from agents.orchestrator import AGENT_REGISTRY
 
     refresh = getattr(AGENT_REGISTRY[domain][0], "refresh", None)
     if refresh:
         refresh()
+    semantic_cache.clear()  # cached answers may now be stale
 
     return JsonResponse({"ok": True, "source": safe_name, "chunks_added": chunks_added})
+
+
+@login_required
+@require_GET
+def analytics_view(request):
+    """Simple usage + feedback dashboard."""
+    from datetime import timedelta
+
+    from django.utils import timezone
+
+    assistant_msgs = list(Message.objects.filter(role="assistant"))
+
+    per_domain: dict[str, dict] = {}
+    for m in assistant_msgs:
+        for domain in (m.route or ["unrouted"]):
+            stats = per_domain.setdefault(domain, {"total": 0, "up": 0, "down": 0})
+            stats["total"] += 1
+            if m.feedback == 1:
+                stats["up"] += 1
+            elif m.feedback == -1:
+                stats["down"] += 1
+    max_total = max((s["total"] for s in per_domain.values()), default=1)
+    domain_rows = [
+        {
+            "domain": d,
+            "total": s["total"],
+            "up": s["up"],
+            "down": s["down"],
+            "bar_pct": round(100 * s["total"] / max_total),
+            "down_pct": round(100 * s["down"] / s["total"]) if s["total"] else 0,
+        }
+        for d, s in sorted(per_domain.items(), key=lambda kv: -kv[1]["total"])
+    ]
+
+    today = timezone.now().date()
+    day_counts = {today - timedelta(days=i): 0 for i in range(13, -1, -1)}
+    for m in assistant_msgs:
+        day = m.created_at.date()
+        if day in day_counts:
+            day_counts[day] += 1
+    max_day = max(day_counts.values(), default=1) or 1
+    days = [
+        {"label": day.strftime("%d %b"), "count": n, "bar_pct": round(100 * n / max_day)}
+        for day, n in day_counts.items()
+    ]
+
+    thumbs_down = Message.objects.filter(role="assistant", feedback=-1).order_by("-created_at")[:10]
+
+    return render(
+        request,
+        "chat/analytics.html",
+        {
+            "total_answers": len(assistant_msgs),
+            "total_conversations": Conversation.objects.count(),
+            "total_up": sum(1 for m in assistant_msgs if m.feedback == 1),
+            "total_down": sum(1 for m in assistant_msgs if m.feedback == -1),
+            "open_tickets": Ticket.objects.filter(status="open").count(),
+            "domain_rows": domain_rows,
+            "days": days,
+            "thumbs_down": thumbs_down,
+        },
+    )
+
+
+@login_required
+@require_GET
+def kb_list(request, domain):
+    """Documents currently in a domain's knowledge base; uploaded ones are deletable."""
+    if domain not in VECTOR_DOMAINS:
+        return JsonResponse({"error": "bad domain"}, status=400)
+
+    from ingestion.chunking import load_parents
+
+    uploaded = set()
+    uploads_dir = DATA_DIR / domain / "uploads"
+    if uploads_dir.exists():
+        uploaded = {p.name for p in uploads_dir.iterdir() if p.is_file()}
+
+    sources = sorted({v["source"] for v in load_parents(domain).values()})
+    return JsonResponse(
+        {"documents": [{"source": s, "uploaded": s in uploaded} for s in sources]}
+    )
+
+
+@login_required
+@require_POST
+def kb_delete(request):
+    """Remove an uploaded document from a domain: chunks, parents, and the file."""
+    try:
+        payload = json.loads(request.body)
+    except json.JSONDecodeError:
+        return JsonResponse({"error": "Invalid JSON body."}, status=400)
+
+    domain = payload.get("domain", "")
+    source = Path(payload.get("source", "")).name  # strip any path components
+    if domain not in VECTOR_DOMAINS or not source:
+        return JsonResponse({"error": "bad domain or source"}, status=400)
+
+    file_path = DATA_DIR / domain / "uploads" / source
+    if not file_path.exists():
+        return JsonResponse({"error": "Only uploaded documents can be deleted."}, status=400)
+
+    from langchain_chroma import Chroma
+
+    from config import CHROMA_DIR, get_embeddings
+    from ingestion.chunking import load_parents, save_parents
+
+    vectordb = Chroma(
+        collection_name=domain,
+        embedding_function=get_embeddings(),
+        persist_directory=str(CHROMA_DIR / domain),
+    )
+    ids = vectordb.get(where={"source": source}).get("ids") or []
+    if ids:
+        vectordb.delete(ids=ids)
+
+    parents = {k: v for k, v in load_parents(domain).items() if v["source"] != source}
+    save_parents(domain, parents)
+    file_path.unlink(missing_ok=True)
+
+    from agents import semantic_cache
+    from agents.orchestrator import AGENT_REGISTRY
+
+    refresh = getattr(AGENT_REGISTRY[domain][0], "refresh", None)
+    if refresh:
+        refresh()
+    semantic_cache.clear()  # cached answers may cite the deleted doc
+
+    return JsonResponse({"ok": True, "chunks_removed": len(ids)})
 
 
 def _build_history(conversation) -> list[dict]:
@@ -223,6 +354,19 @@ def ask_view(request):
                     chunks = event["chunks"]
                 elif event["type"] == "done":
                     final_answer = event["final_answer"]
+                elif event["type"] == "ticket_request":
+                    # The orchestrator flagged an explicit ticket request — create it here,
+                    # where the logged-in user is known, and answer with the ticket number.
+                    ticket = Ticket.objects.create(user=user, summary=event["summary"])
+                    final_answer = (
+                        f"I've raised IT support ticket **{ticket.number}** for you:\n\n"
+                        f"- {event['summary']}\n\n"
+                        f"The IT helpdesk team will follow up. Quote {ticket.number} in any follow-up."
+                    )
+                    yield json.dumps({"type": "delta", "text": final_answer}) + "\n"
+                    yield json.dumps({"type": "chunks", "chunks": []}) + "\n"
+                    yield json.dumps({"type": "done", "final_answer": final_answer}) + "\n"
+                    continue
                 yield json.dumps(event) + "\n"
         except Exception as exc:  # surface the error to the client instead of a dropped connection
             yield json.dumps({"type": "error", "error": str(exc)}) + "\n"

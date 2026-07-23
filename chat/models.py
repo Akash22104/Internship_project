@@ -15,6 +15,25 @@ class Conversation(models.Model):
         return f"{self.user.username}: {self.title or self.pk}"
 
 
+class Ticket(models.Model):
+    STATUS_CHOICES = [("open", "Open"), ("closed", "Closed")]
+
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="tickets")
+    summary = models.TextField()
+    status = models.CharField(max_length=10, choices=STATUS_CHOICES, default="open")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+    @property
+    def number(self) -> str:
+        return f"T-{self.id:05d}"
+
+    def __str__(self):
+        return f"{self.number} [{self.status}] {self.summary[:40]}"
+
+
 class Message(models.Model):
     ROLE_CHOICES = [("user", "User"), ("assistant", "Assistant")]
     FEEDBACK_CHOICES = [(1, "Thumbs up"), (-1, "Thumbs down")]

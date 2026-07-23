@@ -14,15 +14,17 @@ from typing import TypedDict
 
 from langgraph.graph import END, START, StateGraph
 
-from config import ORCHESTRATOR_MODEL, get_llm
+from config import ORCHESTRATOR_MODEL, USE_SEMANTIC_CACHE, get_llm
 from agents import (
     general_assistant_agent,
     hr_policy_agent,
     it_helpdesk_agent,
     people_asset_agent,
     project_knowledge_agent,
+    semantic_cache,
     tech_docs_agent,
 )
+from agents.rag_base import AgentResult
 
 AGENT_REGISTRY = {
     "hr_policy": (hr_policy_agent.answer, "HR, leave, travel, reimbursement, and compliance policy"),
@@ -41,6 +43,14 @@ AGENT_REGISTRY = {
         general_assistant_agent.answer,
         "General questions not covered by any internal knowledge base: definitions, how-tos, "
         "general tech/world knowledge, greetings, small talk",
+    ),
+    "it_ticket": (
+        lambda question: AgentResult(  # placeholder for non-streaming callers; the web app creates the real ticket
+            answer="(This is a ticket-creation request — handled by the application layer.)",
+            sources=[],
+        ),
+        "EXPLICIT requests to raise/file/create/open an IT support ticket "
+        "('raise a ticket', 'file a ticket for this', 'open a support ticket')",
     ),
 }
 
@@ -113,6 +123,8 @@ route it to general_assistant."""
 
     if not route:
         route = [FALLBACK_AGENT]
+    if "it_ticket" in route:
+        route = ["it_ticket"]  # ticket creation is exclusive — never mixed with other agents
 
     return {**state, "standalone_question": standalone, "route": route}
 
@@ -222,6 +234,28 @@ def ask_stream(question: str, history: list[Turn] | None = None):
     t0 = time.perf_counter()
     state = _route(state)
     t_route = time.perf_counter() - t0
+
+    # Ticket creation is handled by the web layer (it knows the logged-in user).
+    if state["route"] == ["it_ticket"]:
+        yield {"type": "routing", "route": state["route"], "standalone_question": state["standalone_question"]}
+        yield {"type": "ticket_request", "summary": state["standalone_question"]}
+        return
+
+    # Semantic cache: near-duplicate questions answered instantly.
+    cache_vector = None
+    if USE_SEMANTIC_CACHE:
+        try:
+            cache_vector = semantic_cache.embed(state["standalone_question"])
+            hit = semantic_cache.lookup(cache_vector)
+        except Exception:
+            hit = None
+        if hit:
+            yield {"type": "routing", "route": hit["route"], "standalone_question": state["standalone_question"]}
+            yield {"type": "delta", "text": hit["answer"]}
+            yield {"type": "chunks", "chunks": hit["chunks"]}
+            yield {"type": "done", "final_answer": hit["answer"], "cached": True}
+            return
+
     yield {"type": "routing", "route": state["route"], "standalone_question": state["standalone_question"]}
 
     parts: list[str] = []
@@ -260,8 +294,14 @@ def ask_stream(question: str, history: list[Turn] | None = None):
                 parts.append(chunk.content)
                 yield {"type": "delta", "text": chunk.content}
 
+    final_answer = "".join(parts)
+    if USE_SEMANTIC_CACHE and cache_vector is not None and final_answer:
+        semantic_cache.store(
+            cache_vector, state["standalone_question"], state["route"], final_answer, retrieved_chunks
+        )
+
     yield {"type": "chunks", "chunks": retrieved_chunks}
-    yield {"type": "done", "final_answer": "".join(parts)}
+    yield {"type": "done", "final_answer": final_answer}
 
 
 def _repl() -> None:

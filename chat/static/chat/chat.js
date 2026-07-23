@@ -23,6 +23,7 @@ const AGENT_LABELS = {
   project_knowledge: "Project Knowledge",
   people_asset: "People & Assets",
   general_assistant: "General Assistant",
+  it_ticket: "IT Ticket",
 };
 
 function agentLabel(name) {
@@ -449,6 +450,7 @@ async function sendQuestion(question) {
   let chunks = [];
   let saved = null;
   let errored = false;
+  let cachedAnswer = false;
 
   try {
     const response = await fetch("/ask/", {
@@ -486,6 +488,8 @@ async function sendQuestion(question) {
         chunks = event.chunks || [];
       } else if (event.type === "saved") {
         saved = event;
+      } else if (event.type === "done" && event.cached) {
+        cachedAnswer = true;
       } else if (event.type === "error") {
         errored = true;
         bubble.classList.remove("pending", "streaming");
@@ -514,7 +518,7 @@ async function sendQuestion(question) {
       attachSourcesPanel(pendingRow, chunks);
       appendMessageMeta(pendingRow, {
         route,
-        resolvedNote,
+        resolvedNote: cachedAnswer ? [resolvedNote, "⚡ instant (cached)"].filter(Boolean).join(" · ") : resolvedNote,
         messageId: saved ? saved.message_id : null,
         rawText: accumulated,
         question,
@@ -617,6 +621,104 @@ if (uploadBtn) {
     } catch {
       uploadStatus.textContent = "Upload failed — check your connection.";
     }
+  });
+}
+
+/* ---------- Voice input (Web Speech API) ---------- */
+
+const micBtn = document.getElementById("mic-btn");
+const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+if (micBtn && SpeechRec) {
+  const recognition = new SpeechRec();
+  recognition.lang = "en-IN";
+  recognition.interimResults = false;
+  recognition.maxAlternatives = 1;
+  let listening = false;
+
+  recognition.onresult = (event) => {
+    const transcript = event.results[0][0].transcript;
+    input.value = input.value ? `${input.value} ${transcript}` : transcript;
+    autoResize();
+    input.focus();
+  };
+  recognition.onend = () => {
+    listening = false;
+    micBtn.classList.remove("recording");
+  };
+  recognition.onerror = () => {
+    listening = false;
+    micBtn.classList.remove("recording");
+  };
+
+  micBtn.addEventListener("click", () => {
+    if (listening) {
+      recognition.stop();
+      return;
+    }
+    listening = true;
+    micBtn.classList.add("recording");
+    recognition.start();
+  });
+} else if (micBtn) {
+  micBtn.style.display = "none"; // browser doesn't support speech recognition
+}
+
+/* ---------- KB manager (inside the upload dialog) ---------- */
+
+const kbList = document.getElementById("kb-list");
+if (kbList && uploadBtn) {
+  const domainSelect = document.querySelector("#upload-form select[name=domain]");
+
+  async function loadKbList() {
+    kbList.innerHTML = '<span class="kb-tag">Loading...</span>';
+    try {
+      const res = await fetch(`/kb/${domainSelect.value}/`);
+      if (!res.ok) throw new Error();
+      const data = await res.json();
+      kbList.innerHTML = "";
+      if (!data.documents.length) {
+        kbList.innerHTML = '<span class="kb-tag">No documents yet.</span>';
+        return;
+      }
+      for (const doc of data.documents) {
+        const item = document.createElement("div");
+        item.className = "kb-item";
+        const name = document.createElement("span");
+        name.className = "kb-name";
+        name.textContent = doc.source;
+        item.appendChild(name);
+        const tag = document.createElement("span");
+        tag.className = "kb-tag";
+        tag.textContent = doc.uploaded ? "uploaded" : "built-in";
+        item.appendChild(tag);
+        if (doc.uploaded) {
+          const del = document.createElement("button");
+          del.type = "button";
+          del.className = "kb-del";
+          del.title = "Remove from knowledge base";
+          del.textContent = "🗑";
+          del.addEventListener("click", async () => {
+            if (!confirm(`Remove "${doc.source}" from the knowledge base?`)) return;
+            const r = await fetch("/kb-delete/", {
+              method: "POST",
+              headers: { "Content-Type": "application/json", "X-CSRFToken": csrfToken },
+              body: JSON.stringify({ domain: domainSelect.value, source: doc.source }),
+            });
+            if (r.ok) loadKbList();
+          });
+          item.appendChild(del);
+        }
+        kbList.appendChild(item);
+      }
+    } catch {
+      kbList.innerHTML = '<span class="kb-tag">Could not load documents.</span>';
+    }
+  }
+
+  domainSelect.addEventListener("change", loadKbList);
+  uploadBtn.addEventListener("click", loadKbList);
+  document.getElementById("upload-form").addEventListener("submit", () => {
+    setTimeout(loadKbList, 1500); // refresh the list once indexing finishes
   });
 }
 

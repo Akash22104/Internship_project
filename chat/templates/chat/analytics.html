@@ -1,0 +1,75 @@
+{% load static %}
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Analytics — Employee Assistant</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="{% static 'chat/style.css' %}?v=7">
+  <script>
+    document.documentElement.dataset.theme =
+      localStorage.getItem("theme") || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+  </script>
+</head>
+<body>
+  <canvas id="bg-canvas" aria-hidden="true"></canvas>
+  <div class="analytics-page">
+    <header class="analytics-header">
+      <a href="{% url 'chat:index' %}" class="ghost-dialog-btn">&larr; Back to chat</a>
+      <h1>Usage &amp; Feedback <span class="grad-text">Analytics</span></h1>
+    </header>
+
+    <section class="stat-grid">
+      <div class="stat-card"><span class="stat-num">{{ total_answers }}</span><span class="stat-label">Answers given</span></div>
+      <div class="stat-card"><span class="stat-num">{{ total_conversations }}</span><span class="stat-label">Conversations</span></div>
+      <div class="stat-card"><span class="stat-num">{{ total_up }} 👍</span><span class="stat-label">Thumbs up</span></div>
+      <div class="stat-card"><span class="stat-num">{{ total_down }} 👎</span><span class="stat-label">Thumbs down</span></div>
+      <div class="stat-card"><span class="stat-num">{{ open_tickets }}</span><span class="stat-label">Open IT tickets</span></div>
+    </section>
+
+    <section class="panel">
+      <h2>Answers by agent</h2>
+      {% for row in domain_rows %}
+        <div class="bar-row">
+          <span class="bar-label">{{ row.domain }}</span>
+          <div class="bar-track">
+            <div class="bar-fill" style="width: {{ row.bar_pct }}%"></div>
+          </div>
+          <span class="bar-value">{{ row.total }} &nbsp; 👍{{ row.up }} 👎{{ row.down }}
+            {% if row.down_pct > 0 %}<em>({{ row.down_pct }}% neg)</em>{% endif %}</span>
+        </div>
+      {% empty %}
+        <p class="muted">No answers yet — ask some questions first.</p>
+      {% endfor %}
+    </section>
+
+    <section class="panel">
+      <h2>Questions per day (last 14 days)</h2>
+      <div class="day-chart">
+        {% for day in days %}
+          <div class="day-col" title="{{ day.label }}: {{ day.count }}">
+            <div class="day-bar" style="height: {{ day.bar_pct }}%"></div>
+            <span class="day-count">{{ day.count }}</span>
+          </div>
+        {% endfor %}
+      </div>
+    </section>
+
+    <section class="panel">
+      <h2>Recent thumbs-down answers (improvement candidates)</h2>
+      {% for m in thumbs_down %}
+        <div class="down-item">
+          <span class="route-pill">{{ m.route|join:", "|default:"?" }}</span>
+          <span class="down-text">{{ m.content|truncatechars:140 }}</span>
+          <span class="timestamp">{{ m.created_at|date:"d M H:i" }}</span>
+        </div>
+      {% empty %}
+        <p class="muted">None yet 🎉</p>
+      {% endfor %}
+    </section>
+  </div>
+  <script src="{% static 'chat/bg.js' %}?v=7"></script>
+</body>
+</html>
