@@ -1117,6 +1117,47 @@ main#chat-log {
   color: var(--muted);
 }
 
+.camera-box {
+  overflow: hidden;
+  position: relative;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: #090a12;
+  aspect-ratio: 4 / 3;
+}
+
+.camera-box video {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transform: scaleX(-1);
+}
+
+.camera-box p {
+  position: absolute;
+  right: 0.6rem;
+  bottom: 0.4rem;
+  left: 0.6rem;
+  margin: 0;
+  padding: 0.35rem 0.5rem;
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.58);
+  color: #fff;
+  font-size: 0.72rem;
+  text-align: center;
+}
+
+.text-button {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--accent);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
 /* ============ Analytics page ============ */
 
 .analytics-page {

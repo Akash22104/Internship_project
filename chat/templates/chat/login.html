@@ -20,10 +20,16 @@
       <div class="auth-brand">
         <span class="brand-icon" aria-hidden="true">◆</span>
         <h1>Employee <span class="grad-text">Assistant</span></h1>
-        <p>Sign in to continue</p>
+        <p>Sign in with your password or face</p>
       </div>
 
-      <form method="post" class="auth-form">
+      <div class="auth-tabs" role="tablist">
+        <button type="button" class="auth-tab active" data-auth-tab="password">Password</button>
+        <button type="button" class="auth-tab" data-auth-tab="face">Face ID</button>
+        <span class="auth-tab-glider" aria-hidden="true"></span>
+      </div>
+
+      <form method="post" class="auth-form" data-auth-panel="password">
         {% csrf_token %}
         {% if form.non_field_errors %}<p class="form-error">{{ form.non_field_errors.0 }}</p>{% endif %}
         <label>Username
@@ -35,8 +41,25 @@
         <button type="submit" class="auth-submit">Sign in</button>
         <p class="auth-switch">New here? <a href="{% url 'chat:signup' %}">Create an account</a></p>
       </form>
+
+      <form class="auth-form hidden" data-auth-panel="face" id="face-login-form">
+        {% csrf_token %}
+        <label>Username
+          <input type="text" name="username" autocomplete="username" required>
+        </label>
+        <div class="camera-box">
+          <video id="face-video" autoplay playsinline muted></video>
+          <canvas id="face-canvas" hidden></canvas>
+          <p id="camera-status">Camera access is required for Face ID.</p>
+        </div>
+        <button type="button" class="auth-submit" id="start-camera">Enable camera</button>
+        <button type="submit" class="auth-submit" id="face-submit" disabled>Sign in with Face ID</button>
+        <p class="form-error hidden" id="face-error"></p>
+        <p class="auth-switch">Prefer a password? <button type="button" class="text-button" data-auth-tab="password">Use password</button></p>
+      </form>
     </div>
   </div>
   <script src="{% static 'chat/bg.js' %}?v=6"></script>
+  <script src="{% static 'chat/auth.js' %}?v=1"></script>
 </body>
 </html>

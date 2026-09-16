@@ -1,7 +1,12 @@
+import base64
+import binascii
 import json
 import re
+import tempfile
 from pathlib import Path
 
+from django.contrib.auth import get_user_model
+from django.core.files.base import ContentFile
 from django.contrib.auth import login as auth_login
 from django.contrib.auth import logout as auth_logout
 from django.contrib.auth.decorators import login_required
@@ -12,7 +17,9 @@ from django.views.decorators.http import require_GET, require_POST
 
 from config import DATA_DIR, GROQ_API_KEY, VECTOR_DOMAINS
 
-from .models import Conversation, Message, Ticket
+from .models import Conversation, FaceProfile, Message, Ticket
+
+User = get_user_model()
 
 HISTORY_TURNS = 6  # how many prior Q/A turns feed the follow-up condenser
 
@@ -40,14 +47,90 @@ def login_view(request):
     return render(request, "chat/login.html", {"form": form})
 
 
+def _face_capture(data_url):
+    match = re.fullmatch(r"data:image/(jpeg|png);base64,([A-Za-z0-9+/=]+)", data_url or "")
+    if not match:
+        raise ValueError("Capture a JPEG or PNG image from the camera.")
+
+    try:
+        image_data = base64.b64decode(match.group(2), validate=True)
+    except (binascii.Error, ValueError) as exc:
+        raise ValueError("The camera image could not be read.") from exc
+    if len(image_data) > 5 * 1024 * 1024:
+        raise ValueError("The camera image must be smaller than 5 MB.")
+    extension = "jpg" if match.group(1) == "jpeg" else "png"
+    return ContentFile(image_data, name=f"face.{extension}")
+
+
+def _face_is_valid(image_path):
+    from deepface import DeepFace
+
+    DeepFace.extract_faces(
+        img_path=image_path,
+        detector_backend="opencv",
+        enforce_detection=True,
+        align=True,
+    )
+
+
+@require_POST
+def face_login_view(request):
+    username = (request.POST.get("username") or "").strip()
+    try:
+        capture = _face_capture(request.POST.get("face_image"))
+    except ValueError as exc:
+        return JsonResponse({"error": str(exc)}, status=400)
+
+    user = User.objects.filter(username=username).first()
+    if not user or not hasattr(user, "face_profile"):
+        return JsonResponse({"error": "No face profile exists for that username."}, status=401)
+
+    with tempfile.NamedTemporaryFile(suffix=".jpg") as probe:
+        probe.write(capture.read())
+        probe.flush()
+        try:
+            from deepface import DeepFace
+
+            result = DeepFace.verify(
+                img1_path=user.face_profile.reference_image.path,
+                img2_path=probe.name,
+                model_name="Facenet512",
+                detector_backend="opencv",
+                enforce_detection=True,
+                align=True,
+            )
+        except Exception:
+            return JsonResponse({"error": "No matching face was detected. Try again in good lighting."}, status=401)
+
+    if not result.get("verified"):
+        return JsonResponse({"error": "That face does not match this account."}, status=401)
+    auth_login(request, user)
+    return JsonResponse({"ok": True, "redirect": "/"})
+
+
 def signup_view(request):
     if request.user.is_authenticated:
         return redirect("chat:index")
 
     form = UserCreationForm(request.POST if request.method == "POST" else None)
     if request.method == "POST" and form.is_valid():
-        auth_login(request, form.save())
-        return redirect("chat:index")
+        try:
+            capture = _face_capture(request.POST.get("face_image"))
+            image_data = capture.read()
+            with tempfile.NamedTemporaryFile(suffix=Path(capture.name).suffix) as enrollment:
+                enrollment.write(image_data)
+                enrollment.flush()
+                _face_is_valid(enrollment.name)
+        except Exception as exc:
+            form.add_error(None, f"Face enrollment failed: {exc}")
+        else:
+            user = form.save()
+            FaceProfile.objects.create(
+                user=user,
+                reference_image=ContentFile(image_data, name=capture.name),
+            )
+            auth_login(request, user)
+            return redirect("chat:index")
 
     return render(request, "chat/signup.html", {"form": form})
 

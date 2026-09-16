@@ -15,6 +15,15 @@ class Conversation(models.Model):
         return f"{self.user.username}: {self.title or self.pk}"
 
 
+class FaceProfile(models.Model):
+    user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="face_profile")
+    reference_image = models.FileField(upload_to="face_profiles/")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    def __str__(self):
+        return f"Face profile for {self.user.username}"
+
+
 class Ticket(models.Model):
     STATUS_CHOICES = [("open", "Open"), ("closed", "Closed")]
 

@@ -7,7 +7,7 @@ langchain-chroma==1.1.0
 langchain-voyageai==0.4.0
 langgraph==1.2.7
 chromadb==1.5.9
-django==6.0.6
+django==5.2.17
 python-dotenv==1.2.2
 sentence-transformers==5.6.0
 langchain-huggingface==1.2.2
@@ -16,3 +16,4 @@ gunicorn==23.0.0
 rank-bm25==0.2.2
 pypdf==5.1.0
 docx2txt==0.8
+deepface==0.0.93
