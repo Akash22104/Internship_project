@@ -1,0 +1,136 @@
+{
+\rtf1\ansi\deff0
+{\fonttbl{\f0 Arial;}{\f1 Arial Bold;}}
+\paperw12240\paperh15840\margl1000\margr1000\margt900\margb900
+\fs24
+\pard\qc\f1\fs36 Multi-Agent RAG Employee Assistant\par
+\pard\qc\f0\fs24 Project Understanding Document\par
+\pard\qc\fs20 Prepared: 17 September 2026\par
+\pard\sa240\fs24\par
+
+\pard\f1\fs30 1. What This Project Does\par
+\pard\f0\fs24 This project is an internal Employee Assistant web application. Employees can ask questions about HR policies, IT problems, technical documentation, project information, people, company assets, or general topics. The application selects the most suitable specialist agent, searches the relevant company information, and returns an answer in a chat interface.\par
+
+\pard\f1\fs30 2. Main Technologies\par
+\pard\f0\fs24\bullet\tab Django: web application, authentication, database models, URLs, and API endpoints.\par
+\bullet\tab LangGraph: controls the question-routing workflow.\par
+\bullet\tab Groq: provides the language models used for routing and answering.\par
+\bullet\tab Chroma: stores document embeddings for semantic search.\par
+\bullet\tab Sentence Transformers: provides local embeddings and a cross-encoder reranker.\par
+\bullet\tab BM25: provides keyword search for exact terms such as error codes or document names.\par
+\bullet\tab SQLite: stores users, conversations, messages, tickets, and feedback.\par
+\bullet\tab JavaScript and HTML/CSS: provide the interactive chat frontend.\par
+
+\pard\f1\fs30 3. Important Folders and Files\par
+\pard\f0\fs24\b config.py\b0  contains model names, retrieval settings, paths, and environment configuration.\par
+\b webapp/\b0  contains the Django project settings and root URL configuration.\par
+\b chat/\b0  contains the web application: views, models, routes, templates, frontend JavaScript, and CSS.\par
+\b agents/\b0  contains the router and all specialist agents.\par
+\b ingestion/\b0  loads, chunks, embeds, and indexes documents.\par
+\b data/\b0  contains the company knowledge documents and people/assets JSON files.\par
+\b tests/\b0  contains manual checks and the RAG evaluation program.\par
+\b Dockerfile\b0  describes deployment to a Docker-based hosting environment such as Hugging Face Spaces.\par
+
+\pard\f1\fs30 4. What Happens When a User Asks a Question\par
+\pard\f0\fs24 1. The user submits a question in the browser.\par
+2. The browser sends a POST request to the Django /ask/ endpoint.\par
+3. Django verifies that the user is logged in and loads the previous conversation turns.\par
+4. The LangGraph orchestrator rewrites follow-up questions into standalone questions when necessary. For example, it can understand that \i How many days does it allow?\i0 refers to the policy discussed earlier.\par
+5. The router selects one or more agents.\par
+6. The selected agent retrieves information or uses its structured data.\par
+7. If multiple agents are selected, their answers are combined into one response.\par
+8. The answer is streamed back to the browser as it is generated.\par
+9. Django stores the question, answer, selected route, and retrieved source chunks in the SQLite database.\par
+
+\pard\f1\fs30 5. Available Specialist Agents\par
+\pard\f0\fs24\b HR Policy Agent\b0  answers questions about leave, travel, reimbursement, payroll, security, and compliance. It uses documents from data/hr_policy.\par
+\b IT Helpdesk Agent\b0  answers questions about passwords, VPN, Wi-Fi, software installation, and common IT issues. It uses data/it_helpdesk.\par
+\b Technical Documentation Agent\b0  answers questions about APIs, coding standards, architecture, and deployment. It uses data/tech_docs.\par
+\b Project Knowledge Agent\b0  answers questions about meeting notes, designs, action items, bugs, and project ownership. It uses data/project_knowledge.\par
+\b People and Assets Agent\b0  finds employees with particular skills and checks asset inventory. It reads employees.json and assets.json directly.\par
+\b General Assistant Agent\b0  answers general questions when no internal specialist is appropriate.\par
+\b IT Ticket Agent\b0  handles explicit requests such as \i raise a ticket for my broken keyboard\i0 . Django creates a ticket record and returns a ticket number.\par
+
+\pard\f1\fs30 6. How Document Search Works\par
+\pard\f0\fs24 The document-based agents use Retrieval-Augmented Generation, usually called RAG. The system does not simply ask the language model to guess an answer. It first searches company documents and gives the most relevant pieces to the model.\par
+\par
+The retrieval process has several stages:\par
+1. Documents are split into large parent sections and smaller child chunks.\par
+2. Child chunks are embedded and stored in Chroma.\par
+3. BM25 searches for exact words and phrases.\par
+4. Vector search finds text with similar meaning.\par
+5. Both result lists are combined using reciprocal-rank fusion.\par
+6. A local cross-encoder reranks the candidates.\par
+7. Low-relevance chunks are removed.\par
+8. The system expands matching child chunks back into useful parent context.\par
+9. The language model answers using this context and includes source citations.\par
+
+\pard\f1\fs30 7. Document Ingestion\par
+\pard\f0\fs24 The initial knowledge base is built with:\par
+\pard\li360\f0 python3 -m ingestion.build_vectorstores\par
+\pard\li0\f0 This reads the Markdown files, creates chunks, generates embeddings, and saves the Chroma collections.\par
+\par
+The web application also supports live uploads of PDF, DOCX, Markdown, and TXT files. Uploaded documents are stored under the selected domain, indexed immediately, and made searchable without rebuilding every vector store. Uploaded documents can also be removed from the knowledge base.\par
+
+\pard\f1\fs30 8. User Features\par
+\pard\f0\fs24\bullet\tab Username and password signup/login.\par
+\bullet\tab Face enrollment and face-based login using DeepFace.\par
+\bullet\tab Streaming chat responses.\par
+\bullet\tab Persistent conversations saved in SQLite.\par
+\bullet\tab Conversation search, rename, delete, and reload.\par
+\bullet\tab Follow-up questions using conversation history.\par
+\bullet\tab Source and retrieved-chunk inspection.\par
+\bullet\tab Thumbs-up and thumbs-down feedback.\par
+\bullet\tab Copy and regenerate answer controls.\par
+\bullet\tab Browser voice input.\par
+\bullet\tab Light and dark themes.\par
+\bullet\tab IT ticket creation.\par
+\bullet\tab Knowledge-base upload and deletion.\par
+\bullet\tab Usage and feedback analytics.\par
+\bullet\tab Django admin pages for conversations, messages, and tickets.\par
+\bullet\tab Semantic caching for near-duplicate questions.\par
+
+\pard\f1\fs30 9. Database Models\par
+\pard\f0\fs24\b Conversation\b0  belongs to a user and contains messages.\par
+\b Message\b0  stores the user or assistant text, route, retrieved chunks, feedback, and timestamp.\par
+\b Ticket\b0  stores the user, issue summary, status, and creation time. Ticket numbers look like T-00001.\par
+\b FaceProfile\b0  stores the reference image used for face verification.\par
+
+\pard\f1\fs30 10. How to Run the Project\par
+\pard\f0\fs24 From the project folder:\par
+\pard\li360 python3 -m venv venv\par
+source venv/bin/activate\par
+pip install -r requirements.txt\par
+\pard\li0 Add GROQ_API_KEY to .env. Then run:\par
+\pard\li360 python3 -m ingestion.build_vectorstores\par
+python3 manage.py migrate\par
+python3 manage.py runserver\par
+\pard\li0 Open http://127.0.0.1:8000/ in a browser.\par
+\par
+A Django configuration check can be run with:\par
+\pard\li360 python3 manage.py check\par
+\pard\li0 The Dockerfile builds the vector stores, downloads the reranker, collects static files, runs migrations, and starts Gunicorn on port 7860.\par
+
+\pard\f1\fs30 11. Testing and Evaluation\par
+\pard\f0\fs24 tests/eval_questions.py runs representative questions for manual inspection. tests/evaluation.py evaluates routing accuracy, citation rate, faithfulness, and a no-RAG hallucination baseline. Some evaluation modes require a working LLM API key.\par
+\par
+The current Django unit-test coverage is small. The existing test checks that an invalid face-login image is rejected. Chat routing, retrieval, uploads, ticket creation, permissions, and most authentication behavior still need more automated tests.\par
+
+\pard\f1\fs30 12. Important Limitations\par
+\pard\f0\fs24\bullet\tab Any authenticated user can currently upload and delete knowledge-base documents. The interface comment suggests staff-only access, but the backend does not enforce staff permissions.\par
+\bullet\tab The default Django secret key is present in settings and should be replaced in production.\par
+\bullet\tab DEBUG defaults to enabled.\par
+\bullet\tab SQLite is suitable for development but is not ideal for a multi-worker production deployment.\par
+\bullet\tab The Docker database is described as ephemeral, so data may not survive container replacement.\par
+\bullet\tab Face images are biometric data and require clear privacy, retention, and access policies.\par
+\bullet\tab Analytics currently counts data globally rather than only for the logged-in user.\par
+\bullet\tab The semantic cache is held in memory and is not shared between Gunicorn workers.\par
+\bullet\tab The README says conversation history is stored in the session, but the implementation stores it in database models.\par
+\bullet\tab The root-level remote_work_policy.docx is not automatically loaded because the normal loaders scan domain folders.\par
+
+\pard\f1\fs30 13. Overall Understanding\par
+\pard\f0\fs24 This is a working multi-agent employee support assistant. Its strongest part is the combination of intelligent routing, hybrid document retrieval, reranking, source citations, live knowledge-base updates, and a complete chat interface. It is suitable as an advanced prototype or internship project. Before production use, the main priorities should be permissions, biometric-data protection, persistent production storage, stronger secrets/configuration, and broader automated tests.\par
+
+\pard\sa240\par
+\pard\qc\f0\fs20 End of document\par
+}
