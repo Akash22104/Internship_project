@@ -44,6 +44,7 @@
 
       <form class="auth-form hidden" data-auth-panel="face" id="face-login-form">
         {% csrf_token %}
+        <input type="hidden" name="face_image" id="face-image">
         <label>Username
           <input type="text" name="username" autocomplete="username" required>
         </label>

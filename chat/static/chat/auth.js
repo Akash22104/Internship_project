@@ -54,7 +54,7 @@ document.querySelectorAll("[data-auth-tab]").forEach((tab) => {
 document.getElementById("face-login-form")?.addEventListener("submit", async (event) => {
   event.preventDefault();
   faceError.classList.add("hidden");
-  if (!faceImage) {
+  if (faceImage && !faceImage.value) {
     faceImage.value = captureFrame();
   }
   const body = new URLSearchParams({
