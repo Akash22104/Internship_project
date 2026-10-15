@@ -266,7 +266,7 @@ function attachRegenerate(actionsEl, question) {
 }
 
 // Route pills / resolved-note / timestamp / action buttons under a filled bubble.
-function appendMessageMeta(row, { route, resolvedNote, messageId, feedback, rawText, question }) {
+function appendMessageMeta(row, { route, resolvedNote, messageId, feedback, rawText, question, confidence }) {
   const meta = document.createElement("div");
   meta.className = "msg-meta";
   if (resolvedNote) {
@@ -282,6 +282,16 @@ function appendMessageMeta(row, { route, resolvedNote, messageId, feedback, rawT
       pill.textContent = agentLabel(domain);
       meta.appendChild(pill);
     }
+  }
+  if (confidence && confidence.label) {
+    const badge = document.createElement("span");
+    badge.className = `confidence-badge ${confidence.label}`;
+    const score = typeof confidence.score === "number" && confidence.score > 0
+      ? ` (${Math.round(confidence.score * 100)}%)`
+      : "";
+    badge.textContent = `Evidence: ${confidence.label}${score}`;
+    badge.title = "Evidence confidence is based on retrieved document relevance, not model certainty.";
+    meta.appendChild(badge);
   }
   const time = document.createElement("span");
   time.className = "timestamp";
@@ -404,6 +414,7 @@ async function loadConversation(id) {
         attachSourcesPanel(row, msg.chunks);
         appendMessageMeta(row, {
           route: msg.route,
+          confidence: msg.confidence,
           messageId: msg.id,
           feedback: msg.feedback,
           rawText: msg.content,
@@ -449,6 +460,7 @@ async function sendQuestion(question) {
   let resolvedNote = "";
   let chunks = [];
   let saved = null;
+  let confidence = { score: 0, label: "unverified" };
   let errored = false;
   let cachedAnswer = false;
 
@@ -490,6 +502,9 @@ async function sendQuestion(question) {
         saved = event;
       } else if (event.type === "done" && event.cached) {
         cachedAnswer = true;
+        confidence = event.confidence || confidence;
+      } else if (event.type === "done") {
+        confidence = event.confidence || confidence;
       } else if (event.type === "error") {
         errored = true;
         bubble.classList.remove("pending", "streaming");
@@ -518,6 +533,7 @@ async function sendQuestion(question) {
       attachSourcesPanel(pendingRow, chunks);
       appendMessageMeta(pendingRow, {
         route,
+        confidence,
         resolvedNote: cachedAnswer ? [resolvedNote, "⚡ instant (cached)"].filter(Boolean).join(" · ") : resolvedNote,
         messageId: saved ? saved.message_id : null,
         rawText: accumulated,
@@ -620,6 +636,48 @@ if (uploadBtn) {
       uploadForm.querySelector("input[type=file]").value = "";
     } catch {
       uploadStatus.textContent = "Upload failed — check your connection.";
+    }
+  });
+}
+
+/* ---------- Manual policy/data entry (staff only) ---------- */
+
+const addTextBtn = document.getElementById("add-text-btn");
+if (addTextBtn) {
+  const textDialog = document.getElementById("text-dialog");
+  const textForm = document.getElementById("text-form");
+  const textStatus = document.getElementById("text-status");
+
+  addTextBtn.addEventListener("click", () => {
+    textStatus.textContent = "";
+    textDialog.showModal();
+  });
+
+  document.getElementById("text-cancel").addEventListener("click", () => textDialog.close());
+
+  textForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const formData = new FormData(textForm);
+    textStatus.textContent = "Saving & indexing...";
+    try {
+      const res = await fetch("/add-text/", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-CSRFToken": csrfToken },
+        body: JSON.stringify({
+          domain: formData.get("domain"),
+          title: formData.get("title"),
+          content: formData.get("content"),
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        textStatus.textContent = data.error || "Could not save the policy/data.";
+        return;
+      }
+      textStatus.textContent = `✓ Indexed ${data.chunks_added} chunk${data.chunks_added === 1 ? "" : "s"} from "${data.source}".`;
+      textForm.reset();
+    } catch {
+      textStatus.textContent = "Could not save the policy/data — check your connection.";
     }
   });
 }

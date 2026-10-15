@@ -23,7 +23,7 @@ class ChatConfig(AppConfig):
 
 def _warm_up():
     """Preload embeddings, the reranker, BM25 indexes, and all agents in the background
-    so the first question doesn't pay the 10-20s model-loading cost."""
+    so the first grounded question doesn't pay the 10-20s model-loading cost."""
     try:
         from config import GROQ_API_KEY, get_reranker
 

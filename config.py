@@ -19,8 +19,10 @@ VOYAGE_API_KEY = os.environ.get("VOYAGE_API_KEY")
 USE_VOYAGE_EMBEDDINGS = False
 
 # Fast/cheap model for intent routing, larger model for the specialist agents' actual answers.
-ORCHESTRATOR_MODEL = "llama-3.1-8b-instant"
-AGENT_MODEL = "llama-3.3-70b-versatile"
+# Groq retired the previous Llama model IDs on 2026-08-16. These GPT-OSS models
+# are the documented replacements and remain available on the developer plan.
+ORCHESTRATOR_MODEL = "openai/gpt-oss-20b"
+AGENT_MODEL = "openai/gpt-oss-120b"
 
 CHUNK_SIZE = 800  # legacy single-level size (kept for reference)
 CHUNK_OVERLAP = 120
@@ -51,6 +53,11 @@ RELEVANCE_THRESHOLD = 0.30  # min sigmoid(cross-encoder score); chunks below are
 USE_SEMANTIC_CACHE = True
 SEMANTIC_CACHE_THRESHOLD = 0.95  # min cosine similarity to count as the same question
 SEMANTIC_CACHE_MAX_ENTRIES = 200
+SEMANTIC_CACHE_TTL_SECONDS = int(os.environ.get("SEMANTIC_CACHE_TTL_SECONDS", "3600"))
+
+# A deliberately modest default keeps document parsing and local embedding work bounded.
+MAX_UPLOAD_BYTES = int(os.environ.get("MAX_UPLOAD_BYTES", str(10 * 1024 * 1024)))
+MAX_EXTRACTED_TEXT_CHARS = int(os.environ.get("MAX_EXTRACTED_TEXT_CHARS", "1000000"))
 
 # Domains that are backed by a Chroma vector store (loaded from data/<domain>/*)
 VECTOR_DOMAINS = ["hr_policy", "it_helpdesk", "tech_docs", "project_knowledge"]

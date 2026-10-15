@@ -2,8 +2,8 @@
 
 Metrics:
 - Routing accuracy   — did the router pick the expected agent(s)?
-- Faithfulness       — LLM-as-judge: is every company-specific claim in the answer
-                       supported by the retrieved context? (hallucination check)
+- Faithfulness       — LLM-as-judge: is every claim in the answer supported by the
+                       retrieved context? (hallucination check)
 - Citation rate      — share of document-backed answers that cite at least one source.
 - Baseline comparison (--baseline) — the same domain questions answered WITHOUT RAG
   (general assistant only), judged for fabricated company-specific claims.
@@ -44,7 +44,7 @@ GOLDEN_SET = [
     {"q": "Who knows Kubernetes in our team?", "routes": [["people_asset"]]},
     {"q": "Do we have a spare laptop available?", "routes": [["people_asset"]]},
     {"q": "Who can help me with React performance issues?", "routes": [["people_asset"]]},
-    # general_assistant fallback
+# grounded fallback
     {"q": "What is the capital of France?", "routes": [["general_assistant"]]},
     {"q": "Explain what Docker is in simple terms.", "routes": [["general_assistant"], ["tech_docs"]]},
     {"q": "hi, how are you today?", "routes": [["general_assistant"]]},
@@ -68,9 +68,9 @@ Retrieved context the assistant was given:
 Assistant's answer:
 {answer}
 
-An answer is FAITHFUL if every company-specific claim (policies, numbers, names, processes)
-is supported by the context above, OR is explicitly marked as general knowledge rather than
-company information. Generic advice clearly not presented as company policy is acceptable.
+An answer is FAITHFUL if every company-specific claim is supported by the context above. When
+context is missing, generic guidance is acceptable only when clearly labeled as not company policy
+and not presented as employer-specific fact.
 
 Respond with ONLY JSON: {{"faithful": true/false, "reason": "<one short sentence>"}}"""
 

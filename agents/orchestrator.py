@@ -41,8 +41,8 @@ AGENT_REGISTRY = {
     ),
     "general_assistant": (
         general_assistant_agent.answer,
-        "General questions not covered by any internal knowledge base: definitions, how-tos, "
-        "general tech/world knowledge, greetings, small talk",
+        "Fallback for general questions or when no HR, IT, onboarding, technical-doc, project, "
+        "or people/asset source applies; clearly label answers as general information, not company policy",
     ),
     "it_ticket": (
         lambda question: AgentResult(  # placeholder for non-streaming callers; the web app creates the real ticket
@@ -54,8 +54,19 @@ AGENT_REGISTRY = {
     ),
 }
 
-# Used when the classifier finds no relevant specialist, so no question goes unanswered.
+# Used when the classifier finds no relevant company specialist; the fallback labels generic guidance.
 FALLBACK_AGENT = "general_assistant"
+
+
+def evidence_confidence(chunks: list[dict]) -> dict[str, float | str]:
+    """Summarize retriever relevance scores without presenting them as model certainty."""
+    scores = [float(chunk["score"]) for chunk in chunks if isinstance(chunk.get("score"), (int, float))]
+    if not scores:
+        return {"score": 0.0, "label": "unverified"}
+
+    score = round(sum(scores) / len(scores), 3)
+    label = "high" if score >= 0.75 else "medium" if score >= 0.5 else "low"
+    return {"score": score, "label": label}
 
 _classifier_llm = get_llm(ORCHESTRATOR_MODEL)
 
@@ -157,8 +168,9 @@ def _synthesize(state: GraphState) -> GraphState:
     if not agent_answers:
         return {
             **state,
-            "final_answer": "I couldn't find a specialist agent to answer that. Could you rephrase, "
-            "or is this outside HR/IT/tech docs/project knowledge/people-asset topics?",
+            "final_answer": "General information — not company policy: I couldn't find a relevant "
+            "company source for this question. Please rephrase if you're asking about a company policy "
+            "or internal process.",
         }
 
     if len(agent_answers) == 1:
@@ -213,7 +225,7 @@ def ask(question: str, history: list[Turn] | None = None) -> GraphState:
     )
 
 
-def ask_stream(question: str, history: list[Turn] | None = None):
+def ask_stream(question: str, history: list[Turn] | None = None, *, cache_scope: str = "shared"):
     """Generator variant of `ask` for streaming UIs.
 
     Yields dicts: {"type": "routing", "route": [...], "standalone_question": str} once,
@@ -246,14 +258,19 @@ def ask_stream(question: str, history: list[Turn] | None = None):
     if USE_SEMANTIC_CACHE:
         try:
             cache_vector = semantic_cache.embed(state["standalone_question"])
-            hit = semantic_cache.lookup(cache_vector)
+            hit = semantic_cache.lookup(cache_vector, scope=cache_scope)
         except Exception:
             hit = None
         if hit:
             yield {"type": "routing", "route": hit["route"], "standalone_question": state["standalone_question"]}
             yield {"type": "delta", "text": hit["answer"]}
             yield {"type": "chunks", "chunks": hit["chunks"]}
-            yield {"type": "done", "final_answer": hit["answer"], "cached": True}
+            yield {
+                "type": "done",
+                "final_answer": hit["answer"],
+                "cached": True,
+                "confidence": evidence_confidence(hit["chunks"]),
+            }
             return
 
     yield {"type": "routing", "route": state["route"], "standalone_question": state["standalone_question"]}
@@ -297,11 +314,20 @@ def ask_stream(question: str, history: list[Turn] | None = None):
     final_answer = "".join(parts)
     if USE_SEMANTIC_CACHE and cache_vector is not None and final_answer:
         semantic_cache.store(
-            cache_vector, state["standalone_question"], state["route"], final_answer, retrieved_chunks
+            cache_vector,
+            state["standalone_question"],
+            state["route"],
+            final_answer,
+            retrieved_chunks,
+            scope=cache_scope,
         )
 
     yield {"type": "chunks", "chunks": retrieved_chunks}
-    yield {"type": "done", "final_answer": final_answer}
+    yield {
+        "type": "done",
+        "final_answer": final_answer,
+        "confidence": evidence_confidence(retrieved_chunks),
+    }
 
 
 def _repl() -> None:

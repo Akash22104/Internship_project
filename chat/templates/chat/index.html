@@ -28,10 +28,16 @@
         New chat
       </button>
 
+      {% if request.user.is_staff %}
       <button type="button" id="upload-btn" class="upload-btn">
-        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12"/></svg>
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12"/></svg>
         Upload document
       </button>
+      <button type="button" id="add-text-btn" class="upload-btn">
+        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+        Add policy/data
+      </button>
+      {% endif %}
 
       <div class="search-wrap">
         <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
@@ -54,10 +60,12 @@
         {% endfor %}
       </nav>
 
-      <a href="{% url 'chat:analytics' %}" class="upload-btn" style="text-decoration:none;">
-        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 3v18h18M7 15v3M12 10v8M17 6v12"/></svg>
-        Analytics
-      </a>
+      {% if request.user.is_staff %}
+        <a href="{% url 'chat:analytics' %}" class="upload-btn" style="text-decoration:none;">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 3v18h18M7 15v3M12 10v8M17 6v12"/></svg>
+          Analytics
+        </a>
+      {% endif %}
 
       <div class="sidebar-footer">
         <span class="user-avatar" aria-hidden="true">{{ request.user.username|first|upper }}</span>
@@ -139,6 +147,7 @@
     </div>
   </div>
 
+  {% if request.user.is_staff %}
   <dialog id="upload-dialog">
       <form id="upload-form">
         <h3>Add a document to the knowledge base</h3>
@@ -162,6 +171,32 @@
         </div>
       </form>
     </dialog>
+    <dialog id="text-dialog">
+      <form id="text-form">
+        <h3>Add a policy or data source</h3>
+        <label>Domain
+          <select name="domain">
+            <option value="hr_policy">HR Policy</option>
+            <option value="it_helpdesk">IT Helpdesk</option>
+            <option value="tech_docs">Tech Docs</option>
+            <option value="project_knowledge">Project Knowledge</option>
+          </select>
+        </label>
+        <label>Title
+          <input type="text" name="title" maxlength="120" placeholder="e.g. Onboarding checklist" required>
+        </label>
+        <label>Policy or data content
+          <textarea name="content" rows="9" maxlength="1000000" placeholder="Enter the policy, process, or structured data here..." required></textarea>
+        </label>
+        <p class="dialog-hint">Saving the same title updates the existing manual source.</p>
+        <p id="text-status" role="status"></p>
+        <div class="dialog-actions">
+          <button type="button" id="text-cancel" class="ghost-dialog-btn">Cancel</button>
+          <button type="submit" class="auth-submit dialog-submit">Save &amp; index</button>
+        </div>
+      </form>
+    </dialog>
+  {% endif %}
 
   <script src="{% static 'chat/bg.js' %}?v=7"></script>
   <script src="{% static 'chat/chat.js' %}?v=7"></script>

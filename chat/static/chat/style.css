@@ -228,7 +228,8 @@ body {
   background: var(--accent-soft);
 }
 
-#upload-dialog {
+#upload-dialog,
+#text-dialog {
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
   background: var(--surface);
@@ -239,11 +240,14 @@ body {
   font-family: var(--font);
 }
 
-#upload-dialog::backdrop { background: rgba(0, 0, 0, 0.45); }
+#upload-dialog::backdrop,
+#text-dialog::backdrop { background: rgba(0, 0, 0, 0.45); }
 
-#upload-dialog h3 { margin: 0 0 1rem; font-size: 1rem; }
+#upload-dialog h3,
+#text-dialog h3 { margin: 0 0 1rem; font-size: 1rem; }
 
-#upload-dialog label {
+#upload-dialog label,
+#text-dialog label {
   display: flex;
   flex-direction: column;
   gap: 0.35rem;
@@ -254,7 +258,10 @@ body {
 }
 
 #upload-dialog select,
-#upload-dialog input[type="file"] {
+#upload-dialog input[type="file"],
+#text-dialog select,
+#text-dialog input[type="text"],
+#text-dialog textarea {
   padding: 0.55rem 0.7rem;
   border: 1px solid var(--border);
   border-radius: 10px;
@@ -264,7 +271,10 @@ body {
   font-size: 0.88rem;
 }
 
-#upload-status { min-height: 1.1em; margin: 0 0 0.6rem; font-size: 0.82rem; color: var(--accent-soft-fg); }
+#upload-status,
+#text-status { min-height: 1.1em; margin: 0 0 0.6rem; font-size: 0.82rem; color: var(--accent-soft-fg); }
+
+.dialog-hint { margin: -0.35rem 0 0.6rem; color: var(--muted); font-size: 0.72rem; }
 
 .dialog-actions { display: flex; justify-content: flex-end; gap: 0.5rem; }
 
@@ -793,6 +803,19 @@ main#chat-log {
   font-weight: 600;
 }
 
+.confidence-badge {
+  padding: 0.1rem 0.5rem;
+  border-radius: 999px;
+  font-size: 0.68rem;
+  font-weight: 700;
+  text-transform: capitalize;
+}
+
+.confidence-badge.high { background: rgba(34, 197, 94, 0.14); color: #16a34a; }
+.confidence-badge.medium { background: rgba(234, 179, 8, 0.16); color: #a16207; }
+.confidence-badge.low { background: rgba(249, 115, 22, 0.16); color: #c2410c; }
+.confidence-badge.unverified { background: var(--surface-2); color: var(--muted); }
+
 .source-chunk pre {
   margin: 0;
   white-space: pre-wrap;
@@ -981,6 +1004,19 @@ main#chat-log {
 }
 
 .auth-switch a:hover { text-decoration: underline; }
+
+.auth-help {
+  margin: 0.8rem 0 0;
+  padding: 0.65rem 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  color: var(--muted);
+  font-size: 0.72rem;
+  line-height: 1.45;
+}
+
+.auth-help a { color: var(--accent); text-decoration: none; }
+.auth-help a:hover { text-decoration: underline; }
 
 .auth-tabs {
   position: relative;

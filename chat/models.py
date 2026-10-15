@@ -53,6 +53,8 @@ class Message(models.Model):
     # Assistant-only metadata:
     route = models.JSONField(default=list, blank=True)  # which agents answered
     retrieved_chunks = models.JSONField(default=list, blank=True)  # [{"domain", "source", "text"}, ...]
+    evidence_score = models.FloatField(null=True, blank=True)
+    evidence_label = models.CharField(max_length=20, default="unverified")
     feedback = models.SmallIntegerField(choices=FEEDBACK_CHOICES, null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 

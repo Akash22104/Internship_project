@@ -1,0 +1,173 @@
+{
+	"version": "2.0.0",
+	"tasks": [
+		{
+			"label": "Run Django development server",
+			"type": "shell",
+			"command": "python manage.py runserver",
+			"isBackground": true,
+			"problemMatcher": []
+		},
+		{
+			"label": "Run Django development server (python3)",
+			"type": "shell",
+			"command": "python3 manage.py runserver",
+			"isBackground": true,
+			"problemMatcher": []
+		},
+		{
+			"label": "Run Django development server (debug)",
+			"type": "shell",
+			"command": "python3 manage.py runserver",
+			"isBackground": true,
+			"problemMatcher": []
+		},
+		{
+			"label": "Run chat tests",
+			"type": "shell",
+			"command": "python3 manage.py test chat",
+			"isBackground": false,
+			"problemMatcher": []
+		},
+		{
+			"label": "Verify chat runtime imports",
+			"type": "shell",
+			"command": "python3 -c \"import langgraph; import agents.orchestrator; print('chat runtime imports OK')\"",
+			"isBackground": false,
+			"problemMatcher": []
+		},
+		{
+			"label": "Verify chat runtime imports after install",
+			"type": "shell",
+			"command": "python3 -c \"import langgraph; import langchain_groq; import agents.orchestrator; print('chat runtime imports OK')\"",
+			"isBackground": false,
+			"problemMatcher": []
+		},
+		{
+			"label": "Run Django chat tests after repair",
+			"type": "shell",
+			"command": "python3 manage.py test chat",
+			"isBackground": false,
+			"problemMatcher": []
+		},
+		{
+			"label": "Verify Groq replacement model",
+			"type": "shell",
+			"command": "python3 -c 'from config import get_llm, ORCHESTRATOR_MODEL; print(ORCHESTRATOR_MODEL); print(get_llm(ORCHESTRATOR_MODEL).invoke(\"Reply with exactly OK\").content)'",
+			"isBackground": false,
+			"problemMatcher": []
+		},
+		{
+			"label": "Validate grounded RAG changes",
+			"type": "shell",
+			"command": "python3 -m compileall -q agents chat tests && python3 manage.py test chat",
+			"isBackground": false,
+			"problemMatcher": []
+		},
+		{
+			"label": "Inspect HR retrieval evidence",
+			"type": "shell",
+			"command": "python3 -c 'from config import CHROMA_DIR,get_embeddings; from langchain_chroma import Chroma; db=Chroma(collection_name=\"hr_policy\",embedding_function=get_embeddings(),persist_directory=str(CHROMA_DIR/\"hr_policy\")); print(\"count\",db._collection.count()); docs=db.similarity_search(\"How many earned leave days do I get per year?\",k=3); print([(d.metadata.get(\"source\"),d.page_content[:180].replace(chr(10),\" \")) for d in docs])'",
+			"isBackground": false,
+			"problemMatcher": []
+		},
+		{
+			"label": "Rebuild company document vector stores",
+			"type": "shell",
+			"command": "python3 -m ingestion.build_vectorstores",
+			"isBackground": false,
+			"problemMatcher": []
+		},
+		{
+			"label": "Run refreshed Django server on port 8001",
+			"type": "shell",
+			"command": "python3 manage.py runserver 8001",
+			"isBackground": true,
+			"problemMatcher": []
+		},
+		{
+			"label": "Test manual policy entry",
+			"type": "shell",
+			"command": "python3 -m compileall -q agents chat ingestion tests && python3 manage.py test chat",
+			"isBackground": false,
+			"problemMatcher": []
+		},
+		{
+			"label": "Compile manual entry changes",
+			"type": "shell",
+			"command": "python3 -m compileall -q agents chat ingestion tests",
+			"isBackground": false,
+			"problemMatcher": []
+		},
+		{
+			"label": "Run chat tests only",
+			"type": "shell",
+			"command": "python3 manage.py test chat --verbosity 1",
+			"isBackground": false,
+			"problemMatcher": []
+		},
+		{
+			"label": "Re-run chat tests",
+			"type": "shell",
+			"command": "python3 manage.py test chat --verbosity 1",
+			"isBackground": false,
+			"problemMatcher": []
+		},
+		{
+			"label": "Validate standard staff flow",
+			"type": "shell",
+			"command": "python3 manage.py test chat --verbosity 1",
+			"isBackground": false,
+			"problemMatcher": []
+		},
+		{
+			"label": "Validate evidence confidence milestone",
+			"type": "shell",
+			"command": "python3 manage.py test chat --verbosity 1",
+			"isBackground": false,
+			"problemMatcher": []
+		},
+		{
+			"label": "Check evidence migration",
+			"type": "shell",
+			"command": "python3 manage.py migrate --check",
+			"isBackground": false,
+			"problemMatcher": []
+		},
+		{
+			"label": "Apply evidence migration",
+			"type": "shell",
+			"command": "python3 manage.py migrate chat",
+			"isBackground": false,
+			"problemMatcher": []
+		},
+		{
+			"label": "Verify Django system checks",
+			"type": "shell",
+			"command": "python3 manage.py check",
+			"isBackground": false,
+			"problemMatcher": []
+		},
+		{
+			"label": "Check model migrations",
+			"type": "shell",
+			"command": "python3 manage.py makemigrations --check --dry-run",
+			"isBackground": false,
+			"problemMatcher": []
+		},
+		{
+			"label": "Run chat test suite",
+			"type": "shell",
+			"command": "python3 manage.py test chat --verbosity 1",
+			"isBackground": false,
+			"problemMatcher": []
+		},
+		{
+			"label": "Run Django development server port 8002",
+			"type": "shell",
+			"command": "python3 manage.py runserver 8002",
+			"isBackground": true,
+			"problemMatcher": []
+		}
+	]
+}

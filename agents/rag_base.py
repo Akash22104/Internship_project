@@ -7,8 +7,7 @@ Retrieval pipeline (per question):
 2. Reranking — a local cross-encoder scores every (question, child) pair and keeps the
    top RETRIEVAL_K. Much more precise than raw embedding distance.
 3. Relevance gating — children scoring below RELEVANCE_THRESHOLD are dropped. If none
-   survive, the agent says the documents don't cover it (then answers from clearly
-   marked general knowledge) instead of hallucinating from irrelevant context.
+   survive, the agent returns the grounded refusal instead of guessing.
 4. Parent/window expansion — each surviving child hit is expanded before reaching the
    LLM: small parents are sent whole (parent-child retrieval); large parents contribute
    a sentence window of ±WINDOW_CHARS around the hit. Overlapping windows in the same
@@ -35,25 +34,30 @@ from config import (
 )
 from ingestion.chunking import load_parents
 
+GENERIC_SYSTEM_PROMPT = """You are a helpful general assistant.
+
+No sufficiently relevant company policy or document was found. Answer the user's question with
+general information only. Clearly begin the response with:
+"General information — not company policy:"
+
+Do not claim that general information describes this employer, its policies, people, systems, or
+processes. If the question requires company-specific facts, briefly say those facts were not found
+in the available company documents, then provide only useful general guidance.
+"""
+
 SYSTEM_PROMPT = """You are a specialist assistant for "{description}" at this company.
 
-Answer the employee's question. Prefer the company context provided below; cite which source
-document each fact from it comes from using the [source: <filename>] format inline.
+Answer the employee's question using only the company context provided below. Cite each factual
+claim from the context using the [source: <filename>] format inline.
 
-If the context doesn't cover the question (or only partially covers it), still answer using your
-own general knowledge — but clearly mark that part, e.g. start it with "From general knowledge
-(not company documents):". Never invent company-specific facts (policies, names, numbers, URLs)
-that aren't in the context.
+If the context does not support a company-specific claim, do not make that claim. Answer only
+what the context supports. If no useful answer can be supported, state that company-specific
+information was not found and provide general guidance clearly labeled as not company policy.
+Never invent company-specific facts (policies, names, numbers, or URLs).
 
 Context:
 {context}
 """
-
-NO_CONTEXT_PROMPT = """You are a specialist assistant for "{description}" at this company.
-
-No sufficiently relevant company documents were found for this question. Answer it from your own
-general knowledge, and note that the answer is general knowledge rather than company
-policy/documentation. Never invent company-specific facts (policies, names, numbers, URLs)."""
 
 RRF_K = 60  # standard reciprocal-rank-fusion constant
 
@@ -201,7 +205,7 @@ def make_rag_agent(domain: str, description: str):
         candidates = retriever.invoke(question)
         scored = _rerank_and_gate(question, candidates)
         if not scored:
-            return NO_CONTEXT_PROMPT.format(description=description), ["general knowledge"], []
+            return "", [], []
 
         chunks = _expand_to_context(scored, retriever.parents)
         context = "\n\n".join(f"[source: {c['source']}]\n{c['text']}" for c in chunks)
@@ -211,6 +215,9 @@ def make_rag_agent(domain: str, description: str):
 
     def answer(question: str) -> AgentResult:
         prompt, sources, chunks = _prepare(question)
+        if not chunks:
+            response = llm.invoke([("system", GENERIC_SYSTEM_PROMPT), ("human", question)])
+            return AgentResult(answer=response.content)
         response = llm.invoke([("system", prompt), ("human", question)])
         return AgentResult(answer=response.content, sources=sources, chunks=chunks)
 
@@ -218,6 +225,11 @@ def make_rag_agent(domain: str, description: str):
         """Streaming variant: yields {"sources": [...], "chunks": [...]} once, then {"delta": str}."""
         prompt, sources, chunks = _prepare(question)
         yield {"sources": sources, "chunks": chunks}
+        if not chunks:
+            for chunk in llm.stream([("system", GENERIC_SYSTEM_PROMPT), ("human", question)]):
+                if chunk.content:
+                    yield {"delta": chunk.content}
+            return
         for chunk in llm.stream([("system", prompt), ("human", question)]):
             if chunk.content:
                 yield {"delta": chunk.content}

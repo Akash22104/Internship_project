@@ -1,11 +1,16 @@
 import json
 import sys
+import tempfile
 from types import ModuleType
+from pathlib import Path
 from unittest.mock import Mock, patch
 
 from django.contrib.auth import get_user_model
-from django.test import TestCase
+from django.test import SimpleTestCase, TestCase
 
+from agents import semantic_cache
+from agents import general_assistant_agent
+from config import SEMANTIC_CACHE_TTL_SECONDS
 from .models import Conversation
 
 
@@ -23,6 +28,7 @@ class AuthenticationTests(TestCase):
 
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, 'id="face-image"')
+        self.assertContains(response, "Staff status")
 
     def test_face_login_rejects_invalid_capture(self):
         response = self.client.post(
@@ -52,7 +58,11 @@ class ChatFlowTests(TestCase):
             return_value=iter(
                 [
                     {"type": "routing", "route": ["general_assistant"]},
-                    {"type": "done", "final_answer": "Hello!"},
+                    {
+                        "type": "done",
+                        "final_answer": "Hello!",
+                        "confidence": {"score": 0.82, "label": "high"},
+                    },
                 ]
             )
         )
@@ -77,4 +87,97 @@ class ChatFlowTests(TestCase):
             list(conversation.messages.values_list("role", "content")),
             [("user", "Hello"), ("assistant", "Hello!")],
         )
-        ask_stream.assert_called_once_with("Hello", history=[])
+        assistant = conversation.messages.get(role="assistant")
+        self.assertEqual(assistant.evidence_score, 0.82)
+        self.assertEqual(assistant.evidence_label, "high")
+        ask_stream.assert_called_once_with("Hello", history=[], cache_scope=f"user:{self.user.pk}")
+
+    def test_non_staff_cannot_access_operational_endpoints(self):
+        responses = [
+            self.client.get("/analytics/"),
+            self.client.get("/kb/hr_policy/"),
+            self.client.post("/upload/"),
+            self.client.post("/add-text/", data="{}", content_type="application/json"),
+            self.client.post("/kb-delete/", data="{}", content_type="application/json"),
+        ]
+
+        for response in responses:
+            self.assertEqual(response.status_code, 403)
+            self.assertEqual(response.json()["error"], "Staff access is required for this action.")
+
+    def test_staff_can_view_operational_pages_and_controls(self):
+        self.user.is_staff = True
+        self.user.save(update_fields=["is_staff"])
+
+        response = self.client.get("/")
+        self.assertContains(response, "Upload document")
+        self.assertContains(response, "Add policy/data")
+        self.assertContains(response, "Analytics")
+        self.assertEqual(self.client.get("/analytics/").status_code, 200)
+
+    def test_staff_can_add_and_index_manual_policy_text(self):
+        self.user.is_staff = True
+        self.user.save(update_fields=["is_staff"])
+        refresh = Mock()
+        orchestrator = ModuleType("agents.orchestrator")
+        orchestrator.AGENT_REGISTRY = {"hr_policy": (type("Agent", (), {"refresh": refresh})(), "")}
+
+        with tempfile.TemporaryDirectory() as temp_dir, patch("chat.views.DATA_DIR", Path(temp_dir)), patch(
+            "ingestion.upload.index_file", return_value=2
+        ) as index_file, patch.dict(sys.modules, {"agents.orchestrator": orchestrator}):
+            response = self.client.post(
+                "/add-text/",
+                data=json.dumps(
+                    {
+                        "domain": "hr_policy",
+                        "title": "onboarding-policy",
+                        "content": "New hires receive access instructions on their first day.",
+                    }
+                ),
+                content_type="application/json",
+            )
+
+            self.assertEqual(response.status_code, 200)
+            self.assertEqual(response.json()["chunks_added"], 2)
+            source = Path(temp_dir) / "hr_policy" / "uploads" / "manual-onboarding-policy.md"
+            self.assertTrue(source.exists())
+            self.assertIn("New hires receive access instructions", source.read_text())
+            index_file.assert_called_once()
+            refresh.assert_called_once()
+
+
+class SemanticCacheTests(SimpleTestCase):
+    def setUp(self):
+        semantic_cache.clear()
+
+    def tearDown(self):
+        semantic_cache.clear()
+
+    def test_cache_entry_is_not_visible_outside_its_user_scope(self):
+        semantic_cache.store([1.0, 0.0], "Leave policy", ["hr_policy"], "Answer", [], scope="user:1")
+
+        self.assertIsNone(semantic_cache.lookup([1.0, 0.0], scope="user:2"))
+        self.assertEqual(semantic_cache.lookup([1.0, 0.0], scope="user:1")["answer"], "Answer")
+
+    def test_cache_entry_expires(self):
+        with patch("agents.semantic_cache.time.time", return_value=100.0):
+            semantic_cache.store([1.0, 0.0], "Leave policy", ["hr_policy"], "Answer", [], scope="user:1")
+
+        with patch("agents.semantic_cache.time.time", return_value=100.0 + SEMANTIC_CACHE_TTL_SECONDS + 1):
+            self.assertIsNone(semantic_cache.lookup([1.0, 0.0], scope="user:1"))
+
+
+class GroundingTests(SimpleTestCase):
+    def test_fallback_agent_returns_clearly_labeled_generic_answer(self):
+        generic_answer = "General information — not company policy: Paris is France's capital."
+        llm = Mock()
+        llm.invoke.return_value.content = generic_answer
+        llm.stream.return_value = [Mock(content=generic_answer)]
+
+        with patch.object(general_assistant_agent, "_llm", llm):
+            result = general_assistant_agent.answer("What is the capital of France?")
+            events = list(general_assistant_agent.stream("What is the capital of France?"))
+
+        self.assertEqual(result.answer, generic_answer)
+        self.assertEqual(result.sources, [])
+        self.assertEqual(events, [{"sources": [], "chunks": []}, {"delta": generic_answer}])

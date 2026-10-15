@@ -15,13 +15,20 @@ from django.http import JsonResponse, StreamingHttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_GET, require_POST
 
-from config import DATA_DIR, GROQ_API_KEY, VECTOR_DOMAINS
+from config import DATA_DIR, GROQ_API_KEY, MAX_EXTRACTED_TEXT_CHARS, VECTOR_DOMAINS
 
 from .models import Conversation, FaceProfile, Message, Ticket
 
 User = get_user_model()
 
 HISTORY_TURNS = 6  # how many prior Q/A turns feed the follow-up condenser
+
+
+def _staff_only(request):
+    """Return a JSON permission error for privileged operational endpoints."""
+    if request.user.is_staff:
+        return None
+    return JsonResponse({"error": "Staff access is required for this action."}, status=403)
 
 
 @login_required
@@ -156,6 +163,7 @@ def conversation_detail(request, pk):
                     "content": m.content,
                     "route": m.route,
                     "chunks": m.retrieved_chunks,
+                    "confidence": {"score": m.evidence_score, "label": m.evidence_label},
                     "feedback": m.feedback,
                 }
                 for m in conversation.messages.all()
@@ -213,8 +221,11 @@ def feedback_view(request):
 @login_required
 @require_POST
 def upload_doc(request):
-    """Index an uploaded document into a domain's vector store, live (any logged-in user)."""
-    from ingestion.upload import SUPPORTED_EXTENSIONS, index_file  # lazy: pulls in chroma/embeddings
+    """Index a staff-approved document into a domain's vector store."""
+    if denied := _staff_only(request):
+        return denied
+
+    from ingestion.upload import SUPPORTED_EXTENSIONS, index_file, validate_upload  # lazy: pulls in chroma/embeddings
 
     domain = request.POST.get("domain", "")
     if domain not in VECTOR_DOMAINS:
@@ -231,19 +242,35 @@ def upload_doc(request):
             status=400,
         )
 
+    try:
+        validate_upload(upload, suffix)
+    except ValueError as exc:
+        return JsonResponse({"error": str(exc)}, status=400)
+
     safe_name = re.sub(r"[^\w.\- ]", "_", Path(upload.name).name)
+    if safe_name in {"", ".", ".."}:
+        return JsonResponse({"error": "The file name is invalid."}, status=400)
     dest_dir = DATA_DIR / domain / "uploads"
     dest_dir.mkdir(parents=True, exist_ok=True)
     dest = dest_dir / safe_name
-    with open(dest, "wb") as f:
-        for chunk in upload.chunks():
-            f.write(chunk)
 
+    temporary_path = None
     try:
-        chunks_added = index_file(domain, dest)
+        # Keep the previous file in place until parsing and indexing succeeded.
+        with tempfile.NamedTemporaryFile(dir=dest_dir, prefix=".upload-", suffix=suffix, delete=False) as temporary:
+            temporary_path = Path(temporary.name)
+            for chunk in upload.chunks():
+                temporary.write(chunk)
+        chunks_added = index_file(domain, temporary_path, source_name=safe_name)
+        temporary_path.replace(dest)
     except ValueError as exc:
-        dest.unlink(missing_ok=True)
+        if temporary_path:
+            temporary_path.unlink(missing_ok=True)
         return JsonResponse({"error": str(exc)}, status=400)
+    except Exception:
+        if temporary_path:
+            temporary_path.unlink(missing_ok=True)
+        return JsonResponse({"error": "The document could not be indexed. Please try again."}, status=500)
 
     # Rebuild that agent's BM25 index so the new document is keyword-searchable immediately.
     from agents import semantic_cache
@@ -258,9 +285,77 @@ def upload_doc(request):
 
 
 @login_required
+@require_POST
+def add_text_doc(request):
+    """Create and immediately index a staff-authored Markdown policy or data source."""
+    if denied := _staff_only(request):
+        return denied
+
+    from ingestion.upload import index_file
+
+    try:
+        payload = json.loads(request.body)
+    except json.JSONDecodeError:
+        return JsonResponse({"error": "Invalid JSON body."}, status=400)
+
+    domain = (payload.get("domain") or "").strip()
+    title = (payload.get("title") or "").strip()
+    content = (payload.get("content") or "").strip()
+    if domain not in VECTOR_DOMAINS:
+        return JsonResponse({"error": f"domain must be one of: {', '.join(VECTOR_DOMAINS)}"}, status=400)
+    if not title:
+        return JsonResponse({"error": "Title must not be empty."}, status=400)
+    if not content:
+        return JsonResponse({"error": "Policy or data content must not be empty."}, status=400)
+    if "\x00" in content:
+        return JsonResponse({"error": "Text content must not contain binary data."}, status=400)
+
+    safe_title = re.sub(r"[^\w\- ]", "_", title).strip(" ._")
+    if not safe_title:
+        return JsonResponse({"error": "The title is invalid."}, status=400)
+    safe_name = f"manual-{safe_title[:100]}.md"
+    text = f"# {title}\n\n{content}\n"
+    if len(text) > MAX_EXTRACTED_TEXT_CHARS:
+        return JsonResponse({"error": "The policy or data content is too large to index safely."}, status=400)
+
+    dest_dir = DATA_DIR / domain / "uploads"
+    dest_dir.mkdir(parents=True, exist_ok=True)
+    dest = dest_dir / safe_name
+    temporary_path = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            mode="w", encoding="utf-8", dir=dest_dir, prefix=".manual-", suffix=".md", delete=False
+        ) as temporary:
+            temporary_path = Path(temporary.name)
+            temporary.write(text)
+        chunks_added = index_file(domain, temporary_path, source_name=safe_name)
+        temporary_path.replace(dest)
+    except ValueError as exc:
+        if temporary_path:
+            temporary_path.unlink(missing_ok=True)
+        return JsonResponse({"error": str(exc)}, status=400)
+    except Exception:
+        if temporary_path:
+            temporary_path.unlink(missing_ok=True)
+        return JsonResponse({"error": "The policy or data could not be indexed. Please try again."}, status=500)
+
+    from agents import semantic_cache
+    from agents.orchestrator import AGENT_REGISTRY
+
+    refresh = getattr(AGENT_REGISTRY[domain][0], "refresh", None)
+    if refresh:
+        refresh()
+    semantic_cache.clear()
+    return JsonResponse({"ok": True, "source": safe_name, "chunks_added": chunks_added})
+
+
+@login_required
 @require_GET
 def analytics_view(request):
     """Simple usage + feedback dashboard."""
+    if denied := _staff_only(request):
+        return denied
+
     from datetime import timedelta
 
     from django.utils import timezone
@@ -323,6 +418,9 @@ def analytics_view(request):
 @require_GET
 def kb_list(request, domain):
     """Documents currently in a domain's knowledge base; uploaded ones are deletable."""
+    if denied := _staff_only(request):
+        return denied
+
     if domain not in VECTOR_DOMAINS:
         return JsonResponse({"error": "bad domain"}, status=400)
 
@@ -343,6 +441,9 @@ def kb_list(request, domain):
 @require_POST
 def kb_delete(request):
     """Remove an uploaded document from a domain: chunks, parents, and the file."""
+    if denied := _staff_only(request):
+        return denied
+
     try:
         payload = json.loads(request.body)
     except json.JSONDecodeError:
@@ -429,14 +530,16 @@ def ask_view(request):
         Message.objects.create(conversation=conversation, role="user", content=question)
 
         final_answer, route, chunks = "", [], []
+        confidence = {"score": 0.0, "label": "unverified"}
         try:
-            for event in ask_stream(question, history=history):
+            for event in ask_stream(question, history=history, cache_scope=f"user:{user.pk}"):
                 if event["type"] == "routing":
                     route = event["route"]
                 elif event["type"] == "chunks":
                     chunks = event["chunks"]
                 elif event["type"] == "done":
                     final_answer = event["final_answer"]
+                    confidence = event.get("confidence", confidence)
                 elif event["type"] == "ticket_request":
                     # The orchestrator flagged an explicit ticket request — create it here,
                     # where the logged-in user is known, and answer with the ticket number.
@@ -461,6 +564,8 @@ def ask_view(request):
             content=final_answer,
             route=route,
             retrieved_chunks=chunks,
+            evidence_score=confidence.get("score"),
+            evidence_label=confidence.get("label", "unverified"),
         )
         conversation.save(update_fields=["updated_at"])  # bump ordering
         yield json.dumps(

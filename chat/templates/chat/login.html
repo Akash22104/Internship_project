@@ -40,6 +40,7 @@
         </label>
         <button type="submit" class="auth-submit">Sign in</button>
         <p class="auth-switch">New here? <a href="{% url 'chat:signup' %}">Create an account</a></p>
+        <p class="auth-help">Staff users sign in here too. Staff tools appear after an administrator enables <strong>Staff status</strong> for the account in <a href="/admin/">Django Admin</a>.</p>
       </form>
 
       <form class="auth-form hidden" data-auth-panel="face" id="face-login-form">
