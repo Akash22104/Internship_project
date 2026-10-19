@@ -1,8 +1,10 @@
 import base64
 import binascii
+import hashlib
 import json
 import re
 import tempfile
+import time
 from pathlib import Path
 
 from django.contrib.auth import get_user_model
@@ -15,20 +17,67 @@ from django.http import JsonResponse, StreamingHttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_GET, require_POST
 
-from config import DATA_DIR, GROQ_API_KEY, MAX_EXTRACTED_TEXT_CHARS, VECTOR_DOMAINS
+from config import (
+    ASK_RATE_LIMIT,
+    ASK_RATE_WINDOW_SECONDS,
+    AUTH_RATE_LIMIT,
+    AUTH_RATE_WINDOW_SECONDS,
+    DATA_DIR,
+    GROQ_API_KEY,
+    MAX_EXTRACTED_TEXT_CHARS,
+    SIGNUP_RATE_LIMIT,
+    SIGNUP_RATE_WINDOW_SECONDS,
+    VECTOR_DOMAINS,
+)
 
-from .models import Conversation, FaceProfile, Message, Ticket
+from .models import AuditEvent, Conversation, FaceProfile, KnowledgeDocument, Message, Ticket, TicketComment
+from .rate_limit import is_limited
 
 User = get_user_model()
 
 HISTORY_TURNS = 6  # how many prior Q/A turns feed the follow-up condenser
 
 
-def _staff_only(request):
+def _permission_required(request, permission: str):
     """Return a JSON permission error for privileged operational endpoints."""
-    if request.user.is_staff:
+    if request.user.has_perm(permission):
         return None
-    return JsonResponse({"error": "Staff access is required for this action."}, status=403)
+    return JsonResponse({"error": "You do not have permission for this action."}, status=403)
+
+
+def _rate_limit_response(request, scope: str, limit: int, window_seconds: int, user_id: int | None = None):
+    blocked, retry_after = is_limited(request, scope, limit, window_seconds, user_id=user_id)
+    if not blocked:
+        return None
+    response = JsonResponse({"error": "Too many requests. Please try again shortly."}, status=429)
+    response["Retry-After"] = str(retry_after)
+    return response
+
+
+def _audit(actor, event_type: str, **metadata) -> None:
+    """Record operational metadata without storing prompts, answers, or biometric material."""
+    try:
+        AuditEvent.objects.create(actor=actor if getattr(actor, "is_authenticated", False) else None, event_type=event_type, metadata=metadata)
+    except Exception:
+        # Observability must never prevent a primary user action from completing.
+        pass
+
+
+def _record_knowledge_document(user, domain: str, source: str, source_type: str, content: bytes) -> KnowledgeDocument:
+    """Create a revision record for a successful staff-supplied source."""
+    digest = hashlib.sha256(content).hexdigest()
+    document, created = KnowledgeDocument.objects.get_or_create(
+        domain=domain,
+        source=source,
+        defaults={"uploaded_by": user, "content_sha256": digest, "source_type": source_type},
+    )
+    if not created:
+        document.uploaded_by = user
+        document.content_sha256 = digest
+        document.source_type = source_type
+        document.version += 1
+        document.save(update_fields=["uploaded_by", "content_sha256", "source_type", "version", "reviewed_at"])
+    return document
 
 
 @login_required
@@ -38,13 +87,24 @@ def index(request):
     return render(
         request,
         "chat/index.html",
-        {"groq_key_missing": not GROQ_API_KEY, "conversations": conversations},
+        {
+            "groq_key_missing": not GROQ_API_KEY,
+            "conversations": conversations,
+            "can_manage_kb": request.user.has_perm("chat.manage_knowledge_base"),
+            "can_view_analytics": request.user.has_perm("chat.view_organization_analytics"),
+            "has_face_profile": FaceProfile.objects.filter(user=request.user).exists(),
+        },
     )
 
 
 def login_view(request):
     if request.user.is_authenticated:
         return redirect("chat:index")
+
+    if request.method == "POST" and _rate_limit_response(request, "password-login", AUTH_RATE_LIMIT, AUTH_RATE_WINDOW_SECONDS):
+        form = AuthenticationForm(request, data=request.POST)
+        form.add_error(None, "Too many sign-in attempts. Please try again later.")
+        return render(request, "chat/login.html", {"form": form}, status=429)
 
     form = AuthenticationForm(request, data=request.POST if request.method == "POST" else None)
     if request.method == "POST" and form.is_valid():
@@ -65,6 +125,10 @@ def _face_capture(data_url):
         raise ValueError("The camera image could not be read.") from exc
     if len(image_data) > 5 * 1024 * 1024:
         raise ValueError("The camera image must be smaller than 5 MB.")
+    if match.group(1) == "jpeg" and not image_data.startswith(b"\xff\xd8\xff"):
+        raise ValueError("The camera image is not a valid JPEG.")
+    if match.group(1) == "png" and not image_data.startswith(b"\x89PNG\r\n\x1a\n"):
+        raise ValueError("The camera image is not a valid PNG.")
     extension = "jpg" if match.group(1) == "jpeg" else "png"
     return ContentFile(image_data, name=f"face.{extension}")
 
@@ -83,6 +147,8 @@ def _face_is_valid(image_path):
 @require_POST
 def face_login_view(request):
     username = (request.POST.get("username") or "").strip()
+    if limited := _rate_limit_response(request, "face-login", AUTH_RATE_LIMIT, AUTH_RATE_WINDOW_SECONDS):
+        return limited
     try:
         capture = _face_capture(request.POST.get("face_image"))
     except ValueError as exc:
@@ -90,7 +156,7 @@ def face_login_view(request):
 
     user = User.objects.filter(username=username).first()
     if not user or not hasattr(user, "face_profile"):
-        return JsonResponse({"error": "No face profile exists for that username."}, status=401)
+        return JsonResponse({"error": "Face sign-in could not be verified."}, status=401)
 
     with tempfile.NamedTemporaryFile(suffix=".jpg") as probe:
         probe.write(capture.read())
@@ -112,12 +178,18 @@ def face_login_view(request):
     if not result.get("verified"):
         return JsonResponse({"error": "That face does not match this account."}, status=401)
     auth_login(request, user)
+    _audit(user, "face_login_succeeded")
     return JsonResponse({"ok": True, "redirect": "/"})
 
 
 def signup_view(request):
     if request.user.is_authenticated:
         return redirect("chat:index")
+
+    if request.method == "POST" and _rate_limit_response(request, "signup", SIGNUP_RATE_LIMIT, SIGNUP_RATE_WINDOW_SECONDS):
+        form = UserCreationForm(request.POST)
+        form.add_error(None, "Too many account creation attempts. Please try again later.")
+        return render(request, "chat/signup.html", {"form": form}, status=429)
 
     form = UserCreationForm(request.POST if request.method == "POST" else None)
     if request.method == "POST" and form.is_valid():
@@ -137,6 +209,7 @@ def signup_view(request):
                 reference_image=ContentFile(image_data, name=capture.name),
             )
             auth_login(request, user)
+            _audit(user, "face_profile_enrolled")
             return redirect("chat:index")
 
     return render(request, "chat/signup.html", {"form": form})
@@ -146,6 +219,17 @@ def signup_view(request):
 def logout_view(request):
     auth_logout(request)
     return redirect("chat:login")
+
+
+@login_required
+@require_POST
+def face_profile_delete(request):
+    """Let a user revoke face-login enrollment and remove the stored reference image."""
+    profile = get_object_or_404(FaceProfile, user=request.user)
+    profile.reference_image.delete(save=False)
+    profile.delete()
+    _audit(request.user, "face_profile_deleted")
+    return JsonResponse({"ok": True})
 
 
 @login_required
@@ -209,20 +293,119 @@ def feedback_view(request):
     value = payload.get("value")
     if value not in (1, -1, None):
         return JsonResponse({"error": "value must be 1, -1, or null."}, status=400)
+    note = (payload.get("note") or "").strip()[:500]
+    if value != -1:
+        note = ""
 
     message = get_object_or_404(
         Message, pk=payload.get("message_id"), conversation__user=request.user, role="assistant"
     )
     message.feedback = value
-    message.save(update_fields=["feedback"])
+    message.feedback_note = note
+    message.save(update_fields=["feedback", "feedback_note"])
+    _audit(request.user, "answer_feedback_recorded", value=value, has_note=bool(note), route=message.route)
     return JsonResponse({"ok": True, "feedback": message.feedback})
+
+
+@login_required
+@require_POST
+def ticket_confirm(request):
+    """Create a user-confirmed ticket exactly once for a client idempotency key."""
+    try:
+        payload = json.loads(request.body)
+    except json.JSONDecodeError:
+        return JsonResponse({"error": "Invalid JSON body."}, status=400)
+
+    summary = (payload.get("summary") or "").strip()
+    priority = (payload.get("priority") or "normal").strip()
+    idempotency_key = (payload.get("idempotency_key") or "").strip()
+    if not summary or len(summary) > 2000:
+        return JsonResponse({"error": "Ticket summary must contain 1–2000 characters."}, status=400)
+    if priority not in dict(Ticket.PRIORITY_CHOICES):
+        return JsonResponse({"error": "Invalid ticket priority."}, status=400)
+    if not re.fullmatch(r"[A-Za-z0-9_-]{16,64}", idempotency_key):
+        return JsonResponse({"error": "Invalid ticket confirmation key."}, status=400)
+
+    ticket, created = Ticket.objects.get_or_create(
+        idempotency_key=idempotency_key,
+        defaults={"user": request.user, "summary": summary, "priority": priority},
+    )
+    if ticket.user_id != request.user.id:
+        return JsonResponse({"error": "Ticket confirmation could not be verified."}, status=404)
+    if created:
+        _audit(request.user, "ticket_created", ticket=ticket.number, priority=priority)
+    return JsonResponse(
+        {
+            "ok": True,
+            "created": created,
+            "ticket": {"number": ticket.number, "summary": ticket.summary, "priority": ticket.priority, "status": ticket.status},
+        }
+    )
+
+
+@login_required
+@require_GET
+def ticket_list(request):
+    if denied := _permission_required(request, "chat.manage_tickets"):
+        return denied
+
+    tickets = Ticket.objects.select_related("user", "assigned_to").prefetch_related("comments__author")[:100]
+    return JsonResponse(
+        {
+            "tickets": [
+                {
+                    "number": ticket.number,
+                    "summary": ticket.summary,
+                    "priority": ticket.priority,
+                    "status": ticket.status,
+                    "requester": ticket.user.username,
+                    "assignee": ticket.assigned_to.username if ticket.assigned_to else None,
+                    "comments": [
+                        {"author": comment.author.username, "body": comment.body, "created_at": comment.created_at.isoformat()}
+                        for comment in ticket.comments.all()
+                    ],
+                }
+                for ticket in tickets
+            ]
+        }
+    )
+
+
+@login_required
+@require_POST
+def ticket_update(request, pk):
+    if denied := _permission_required(request, "chat.manage_tickets"):
+        return denied
+    try:
+        payload = json.loads(request.body)
+    except json.JSONDecodeError:
+        return JsonResponse({"error": "Invalid JSON body."}, status=400)
+
+    ticket = get_object_or_404(Ticket, pk=pk)
+    status = payload.get("status", ticket.status)
+    priority = payload.get("priority", ticket.priority)
+    if status not in dict(Ticket.STATUS_CHOICES) or priority not in dict(Ticket.PRIORITY_CHOICES):
+        return JsonResponse({"error": "Invalid ticket status or priority."}, status=400)
+    ticket.status = status
+    ticket.priority = priority
+    assignee_id = payload.get("assignee_id")
+    if assignee_id is not None:
+        assignee = get_object_or_404(User, pk=assignee_id, is_staff=True)
+        ticket.assigned_to = assignee
+    ticket.save()
+
+    comment_body = (payload.get("comment") or "").strip()
+    if comment_body:
+        TicketComment.objects.create(ticket=ticket, author=request.user, body=comment_body[:2000])
+    _audit(request.user, "ticket_updated", ticket=ticket.number, status=status, priority=priority, has_comment=bool(comment_body))
+    return JsonResponse({"ok": True, "ticket": ticket.number, "status": ticket.status, "priority": ticket.priority})
 
 
 @login_required
 @require_POST
 def upload_doc(request):
     """Index a staff-approved document into a domain's vector store."""
-    if denied := _staff_only(request):
+    if denied := _permission_required(request, "chat.manage_knowledge_base"):
         return denied
 
     from ingestion.upload import SUPPORTED_EXTENSIONS, index_file, validate_upload  # lazy: pulls in chroma/embeddings
@@ -280,15 +463,25 @@ def upload_doc(request):
     if refresh:
         refresh()
     semantic_cache.clear()  # cached answers may now be stale
+    document = _record_knowledge_document(request.user, domain, safe_name, "upload", dest.read_bytes())
+    _audit(
+        request.user,
+        "knowledge_document_indexed",
+        domain=domain,
+        source=safe_name,
+        source_type="upload",
+        version=document.version,
+        chunks_added=chunks_added,
+    )
 
-    return JsonResponse({"ok": True, "source": safe_name, "chunks_added": chunks_added})
+    return JsonResponse({"ok": True, "source": safe_name, "chunks_added": chunks_added, "version": document.version})
 
 
 @login_required
 @require_POST
 def add_text_doc(request):
     """Create and immediately index a staff-authored Markdown policy or data source."""
-    if denied := _staff_only(request):
+    if denied := _permission_required(request, "chat.manage_knowledge_base"):
         return denied
 
     from ingestion.upload import index_file
@@ -346,14 +539,24 @@ def add_text_doc(request):
     if refresh:
         refresh()
     semantic_cache.clear()
-    return JsonResponse({"ok": True, "source": safe_name, "chunks_added": chunks_added})
+    document = _record_knowledge_document(request.user, domain, safe_name, "manual", dest.read_bytes())
+    _audit(
+        request.user,
+        "knowledge_document_indexed",
+        domain=domain,
+        source=safe_name,
+        source_type="manual",
+        version=document.version,
+        chunks_added=chunks_added,
+    )
+    return JsonResponse({"ok": True, "source": safe_name, "chunks_added": chunks_added, "version": document.version})
 
 
 @login_required
 @require_GET
 def analytics_view(request):
     """Simple usage + feedback dashboard."""
-    if denied := _staff_only(request):
+    if denied := _permission_required(request, "chat.view_organization_analytics"):
         return denied
 
     from datetime import timedelta
@@ -397,6 +600,9 @@ def analytics_view(request):
     ]
 
     thumbs_down = Message.objects.filter(role="assistant", feedback=-1).order_by("-created_at")[:10]
+    answer_events = AuditEvent.objects.filter(event_type="assistant_answer_completed")
+    latencies = [event.metadata.get("latency_ms") for event in answer_events if isinstance(event.metadata.get("latency_ms"), int)]
+    average_latency_ms = round(sum(latencies) / len(latencies)) if latencies else None
 
     return render(
         request,
@@ -407,6 +613,8 @@ def analytics_view(request):
             "total_up": sum(1 for m in assistant_msgs if m.feedback == 1),
             "total_down": sum(1 for m in assistant_msgs if m.feedback == -1),
             "open_tickets": Ticket.objects.filter(status="open").count(),
+            "knowledge_documents": KnowledgeDocument.objects.count(),
+            "average_latency_ms": average_latency_ms,
             "domain_rows": domain_rows,
             "days": days,
             "thumbs_down": thumbs_down,
@@ -418,7 +626,7 @@ def analytics_view(request):
 @require_GET
 def kb_list(request, domain):
     """Documents currently in a domain's knowledge base; uploaded ones are deletable."""
-    if denied := _staff_only(request):
+    if denied := _permission_required(request, "chat.manage_knowledge_base"):
         return denied
 
     if domain not in VECTOR_DOMAINS:
@@ -432,8 +640,19 @@ def kb_list(request, domain):
         uploaded = {p.name for p in uploads_dir.iterdir() if p.is_file()}
 
     sources = sorted({v["source"] for v in load_parents(domain).values()})
+    documents = {document.source: document for document in KnowledgeDocument.objects.filter(domain=domain)}
     return JsonResponse(
-        {"documents": [{"source": s, "uploaded": s in uploaded} for s in sources]}
+        {
+            "documents": [
+                {
+                    "source": source,
+                    "uploaded": source in uploaded,
+                    "version": documents[source].version if source in documents else None,
+                    "source_type": documents[source].source_type if source in documents else "built_in",
+                }
+                for source in sources
+            ]
+        }
     )
 
 
@@ -441,7 +660,7 @@ def kb_list(request, domain):
 @require_POST
 def kb_delete(request):
     """Remove an uploaded document from a domain: chunks, parents, and the file."""
-    if denied := _staff_only(request):
+    if denied := _permission_required(request, "chat.manage_knowledge_base"):
         return denied
 
     try:
@@ -475,6 +694,7 @@ def kb_delete(request):
     parents = {k: v for k, v in load_parents(domain).items() if v["source"] != source}
     save_parents(domain, parents)
     file_path.unlink(missing_ok=True)
+    KnowledgeDocument.objects.filter(domain=domain, source=source).delete()
 
     from agents import semantic_cache
     from agents.orchestrator import AGENT_REGISTRY
@@ -483,6 +703,7 @@ def kb_delete(request):
     if refresh:
         refresh()
     semantic_cache.clear()  # cached answers may cite the deleted doc
+    _audit(request.user, "knowledge_document_deleted", domain=domain, source=source, chunks_removed=len(ids))
 
     return JsonResponse({"ok": True, "chunks_removed": len(ids)})
 
@@ -504,6 +725,10 @@ def _build_history(conversation) -> list[dict]:
 def ask_view(request):
     if not GROQ_API_KEY:
         return JsonResponse({"error": "GROQ_API_KEY is not set on the server."}, status=503)
+    if limited := _rate_limit_response(
+        request, "assistant-query", ASK_RATE_LIMIT, ASK_RATE_WINDOW_SECONDS, user_id=request.user.id
+    ):
+        return limited
 
     try:
         payload = json.loads(request.body)
@@ -524,6 +749,7 @@ def ask_view(request):
 
     def event_stream():
         nonlocal conversation
+        started_at = time.perf_counter()
         if conversation is None:
             conversation = Conversation.objects.create(user=user, title=question[:120])
         history = _build_history(conversation)
@@ -541,14 +767,13 @@ def ask_view(request):
                     final_answer = event["final_answer"]
                     confidence = event.get("confidence", confidence)
                 elif event["type"] == "ticket_request":
-                    # The orchestrator flagged an explicit ticket request — create it here,
-                    # where the logged-in user is known, and answer with the ticket number.
-                    ticket = Ticket.objects.create(user=user, summary=event["summary"])
+                    # Ticket creation is an external side effect. The model may only prepare
+                    # a summary; the browser must explicitly confirm before a ticket is made.
                     final_answer = (
-                        f"I've raised IT support ticket **{ticket.number}** for you:\n\n"
-                        f"- {event['summary']}\n\n"
-                        f"The IT helpdesk team will follow up. Quote {ticket.number} in any follow-up."
+                        "I can create an IT support ticket with this summary. Review the priority "
+                        "and select **Create ticket** to confirm."
                     )
+                    yield json.dumps({"type": "ticket_confirmation", "summary": event["summary"]}) + "\n"
                     yield json.dumps({"type": "delta", "text": final_answer}) + "\n"
                     yield json.dumps({"type": "chunks", "chunks": []}) + "\n"
                     yield json.dumps({"type": "done", "final_answer": final_answer}) + "\n"
@@ -568,6 +793,14 @@ def ask_view(request):
             evidence_label=confidence.get("label", "unverified"),
         )
         conversation.save(update_fields=["updated_at"])  # bump ordering
+        _audit(
+            user,
+            "assistant_answer_completed",
+            route=route,
+            chunk_count=len(chunks),
+            evidence_label=confidence.get("label", "unverified"),
+            latency_ms=round((time.perf_counter() - started_at) * 1000),
+        )
         yield json.dumps(
             {
                 "type": "saved",

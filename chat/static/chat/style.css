@@ -1299,6 +1299,22 @@ main#chat-log {
 .kb-del { border: none; background: transparent; color: var(--muted); cursor: pointer; font-size: 0.8rem; }
 .kb-del:hover { color: #ef4444; }
 
+/* ============ Ticket confirmation ============ */
+
+.ticket-confirmation {
+  margin-top: 0.65rem;
+  padding: 0.7rem;
+  border: 1px solid var(--border);
+  border-radius: 0.7rem;
+  background: var(--surface-2);
+  font-size: 0.86rem;
+}
+.ticket-confirmation p { margin: 0 0 0.55rem; white-space: pre-wrap; }
+.ticket-controls { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
+.ticket-controls select { max-width: 150px; }
+.ticket-controls .auth-submit { width: auto; margin: 0; padding: 0.42rem 0.65rem; }
+.ticket-status { color: var(--muted); }
+
 /* ============ Mobile ============ */
 
 @media (max-width: 760px) {

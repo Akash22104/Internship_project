@@ -7,8 +7,8 @@ from dotenv import load_dotenv
 load_dotenv()
 
 ROOT_DIR = Path(__file__).parent
-DATA_DIR = ROOT_DIR / "data"
-CHROMA_DIR = ROOT_DIR / "chroma_db"
+DATA_DIR = Path(os.environ.get("DATA_DIR", ROOT_DIR / "data"))
+CHROMA_DIR = Path(os.environ.get("CHROMA_DIR", ROOT_DIR / "chroma_db"))
 
 GROQ_API_KEY = os.environ.get("GROQ_API_KEY")
 VOYAGE_API_KEY = os.environ.get("VOYAGE_API_KEY")
@@ -58,6 +58,15 @@ SEMANTIC_CACHE_TTL_SECONDS = int(os.environ.get("SEMANTIC_CACHE_TTL_SECONDS", "3
 # A deliberately modest default keeps document parsing and local embedding work bounded.
 MAX_UPLOAD_BYTES = int(os.environ.get("MAX_UPLOAD_BYTES", str(10 * 1024 * 1024)))
 MAX_EXTRACTED_TEXT_CHARS = int(os.environ.get("MAX_EXTRACTED_TEXT_CHARS", "1000000"))
+
+# Per-process development defaults. Configure Django with a shared cache in production so
+# limits are enforced consistently across Gunicorn workers and application instances.
+ASK_RATE_LIMIT = int(os.environ.get("ASK_RATE_LIMIT", "20"))
+ASK_RATE_WINDOW_SECONDS = int(os.environ.get("ASK_RATE_WINDOW_SECONDS", "60"))
+AUTH_RATE_LIMIT = int(os.environ.get("AUTH_RATE_LIMIT", "5"))
+AUTH_RATE_WINDOW_SECONDS = int(os.environ.get("AUTH_RATE_WINDOW_SECONDS", "300"))
+SIGNUP_RATE_LIMIT = int(os.environ.get("SIGNUP_RATE_LIMIT", "3"))
+SIGNUP_RATE_WINDOW_SECONDS = int(os.environ.get("SIGNUP_RATE_WINDOW_SECONDS", "3600"))
 
 # Domains that are backed by a Chroma vector store (loaded from data/<domain>/*)
 VECTOR_DOMAINS = ["hr_policy", "it_helpdesk", "tech_docs", "project_knowledge"]

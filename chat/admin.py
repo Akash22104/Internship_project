@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from .models import Conversation, Message, Ticket
+from .models import AuditEvent, Conversation, KnowledgeDocument, Message, Ticket, TicketComment
 
 
 class MessageInline(admin.TabularInline):
@@ -29,6 +29,27 @@ class MessageAdmin(admin.ModelAdmin):
 
 @admin.register(Ticket)
 class TicketAdmin(admin.ModelAdmin):
-    list_display = ("number", "user", "status", "summary", "created_at")
-    list_filter = ("status",)
-    list_editable = ("status",)
+    list_display = ("number", "user", "priority", "status", "assigned_to", "summary", "updated_at")
+    list_filter = ("status", "priority")
+    list_editable = ("priority", "status", "assigned_to")
+
+
+@admin.register(KnowledgeDocument)
+class KnowledgeDocumentAdmin(admin.ModelAdmin):
+    list_display = ("source", "domain", "source_type", "version", "uploaded_by", "reviewed_at")
+    list_filter = ("domain", "source_type")
+    search_fields = ("source",)
+    readonly_fields = ("content_sha256", "created_at", "reviewed_at")
+
+
+@admin.register(TicketComment)
+class TicketCommentAdmin(admin.ModelAdmin):
+    list_display = ("ticket", "author", "created_at")
+    search_fields = ("body",)
+
+
+@admin.register(AuditEvent)
+class AuditEventAdmin(admin.ModelAdmin):
+    list_display = ("event_type", "actor", "created_at")
+    list_filter = ("event_type",)
+    readonly_fields = ("actor", "event_type", "metadata", "created_at")

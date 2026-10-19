@@ -214,11 +214,14 @@ function attachFeedback(actionsEl, messageId, current) {
     btn.addEventListener("click", async () => {
       const isActive = btn.classList.contains("active");
       const newValue = isActive ? null : value;
+      const note = newValue === -1
+        ? (prompt("Optional: what should be improved?") || "").trim().slice(0, 500)
+        : "";
       try {
         const res = await fetch("/feedback/", {
           method: "POST",
           headers: { "Content-Type": "application/json", "X-CSRFToken": csrfToken },
-          body: JSON.stringify({ message_id: messageId, value: newValue }),
+          body: JSON.stringify({ message_id: messageId, value: newValue, note }),
         });
         if (!res.ok) return;
         actionsEl.querySelectorAll("[data-vote]").forEach((b) => b.classList.remove("active"));
@@ -229,6 +232,57 @@ function attachFeedback(actionsEl, messageId, current) {
     });
     actionsEl.appendChild(btn);
   }
+}
+
+function attachTicketConfirmation(row, ticketRequest) {
+  if (!ticketRequest || !ticketRequest.summary) return;
+
+  const panel = document.createElement("div");
+  panel.className = "ticket-confirmation";
+  const summary = document.createElement("p");
+  summary.textContent = `Ticket summary: ${ticketRequest.summary}`;
+  panel.appendChild(summary);
+
+  const controls = document.createElement("div");
+  controls.className = "ticket-controls";
+  const priority = document.createElement("select");
+  for (const value of ["low", "normal", "high", "urgent"]) {
+    const option = document.createElement("option");
+    option.value = value;
+    option.textContent = `${value[0].toUpperCase()}${value.slice(1)} priority`;
+    priority.appendChild(option);
+  }
+  const create = document.createElement("button");
+  create.type = "button";
+  create.className = "auth-submit dialog-submit";
+  create.textContent = "Create ticket";
+  const idempotencyKey = (window.crypto?.randomUUID?.() || `${Date.now()}${Math.random()}`).replace(/[^A-Za-z0-9_-]/g, "");
+  const status = document.createElement("span");
+  status.className = "ticket-status";
+  controls.append(priority, create, status);
+  panel.appendChild(controls);
+
+  create.addEventListener("click", async () => {
+    create.disabled = true;
+    status.textContent = "Creating…";
+    try {
+      const res = await fetch("/tickets/confirm/", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-CSRFToken": csrfToken },
+        body: JSON.stringify({ summary: ticketRequest.summary, priority: priority.value, idempotency_key: idempotencyKey }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Ticket could not be created.");
+      status.textContent = `${data.created ? "Created" : "Already created"}: ${data.ticket.number}`;
+      priority.disabled = true;
+      create.remove();
+    } catch (error) {
+      status.textContent = error.message || "Ticket could not be created.";
+      create.disabled = false;
+    }
+  });
+
+  row.querySelector(".msg-col").appendChild(panel);
 }
 
 function attachCopy(actionsEl, rawText) {
@@ -461,6 +515,7 @@ async function sendQuestion(question) {
   let chunks = [];
   let saved = null;
   let confidence = { score: 0, label: "unverified" };
+  let ticketRequest = null;
   let errored = false;
   let cachedAnswer = false;
 
@@ -498,6 +553,8 @@ async function sendQuestion(question) {
         chatLog.scrollTop = chatLog.scrollHeight;
       } else if (event.type === "chunks") {
         chunks = event.chunks || [];
+      } else if (event.type === "ticket_confirmation") {
+        ticketRequest = { summary: event.summary || "" };
       } else if (event.type === "saved") {
         saved = event;
       } else if (event.type === "done" && event.cached) {
@@ -539,6 +596,7 @@ async function sendQuestion(question) {
         rawText: accumulated,
         question,
       });
+      attachTicketConfirmation(pendingRow, ticketRequest);
       if (saved && currentConversationId === null) {
         addConversationToSidebar(saved.conversation_id, saved.title);
         setActiveConversation(saved.conversation_id);
@@ -637,6 +695,18 @@ if (uploadBtn) {
     } catch {
       uploadStatus.textContent = "Upload failed — check your connection.";
     }
+  });
+}
+
+const removeFaceBtn = document.getElementById("remove-face-btn");
+if (removeFaceBtn) {
+  removeFaceBtn.addEventListener("click", async () => {
+    if (!confirm("Remove your stored face profile? You will need your password to sign in afterward.")) return;
+    const res = await fetch("/accounts/face-profile/delete/", {
+      method: "POST",
+      headers: { "X-CSRFToken": csrfToken },
+    });
+    if (res.ok) removeFaceBtn.remove();
   });
 }
 
@@ -747,7 +817,8 @@ if (kbList && uploadBtn) {
         item.appendChild(name);
         const tag = document.createElement("span");
         tag.className = "kb-tag";
-        tag.textContent = doc.uploaded ? "uploaded" : "built-in";
+        const type = doc.source_type === "manual" ? "manual" : doc.uploaded ? "uploaded" : "built-in";
+        tag.textContent = doc.version ? `${type} · v${doc.version}` : type;
         item.appendChild(tag);
         if (doc.uploaded) {
           const del = document.createElement("button");

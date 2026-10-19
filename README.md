@@ -37,6 +37,20 @@ supervisor, then answers with cited sources.
    plus comma-separated `DJANGO_ALLOWED_HOSTS` and `DJANGO_CSRF_TRUSTED_ORIGINS`. The
    server intentionally refuses to start in production without a secret key.
 
+## Production persistence and operations
+
+Use managed PostgreSQL by setting `DATABASE_URL` to a `postgresql://...` URL. Without it,
+the app uses local SQLite for development only. Mount durable storage and set `CHROMA_DIR`,
+`DATA_DIR`, and `DJANGO_MEDIA_ROOT` so vector data, staff-uploaded knowledge, and face-profile
+files survive container restarts. Configure Django with a shared cache such as Redis in
+production; the built-in local-memory cache cannot enforce rate limits across multiple workers.
+
+Grant operational access explicitly in Django Admin:
+
+- `chat.manage_knowledge_base` for source upload, manual entry, review, and deletion;
+- `chat.view_organization_analytics` for usage and feedback dashboards;
+- `chat.manage_tickets` for support-ticket management.
+
 3. Build the vector stores (reads `data/*` into Chroma):
 
    ```
@@ -68,9 +82,9 @@ Create the first administrator locally:
 python manage.py createsuperuser
 ```
 
-Then use http://127.0.0.1:8000/admin/ to manage users. Enable **Staff status** for a user to
-show the staff-only **Upload document**, **Add policy/data**, and **Analytics** controls in the
-main application.
+Then use http://127.0.0.1:8000/admin/ to manage users. Grant the relevant `chat` permissions
+to show **Upload document**, **Add policy/data**, and **Analytics** controls in the main
+application; staff status alone is not enough.
 
 Manual policies and data are added from **Add policy/data**. They are stored under
 `data/<domain>/uploads/`, indexed immediately, and become searchable without rebuilding all
@@ -94,8 +108,8 @@ Voyage (1024-dim) vectors aren't interchangeable in the same store.
   endpoint; conversation history is kept in the Django session (`request.session`)
 - `chat/templates/chat/index.html`, `chat/static/chat/` — chat UI (fetch-based, no page
   reloads) and its CSS/JS
-- Knowledge-base upload, deletion, and organization-wide analytics are staff-only. Uploaded
-  documents are size/signature-checked before extraction and indexing.
+- Knowledge-base upload, deletion, and organization-wide analytics require explicit Django
+  permissions. Uploaded documents are size/signature-checked before extraction and indexing.
 - `agents/orchestrator.py` — LangGraph supervisor: condenses follow-ups, classifies intent,
   routes to one or more specialist agents, merges their answers
 - `agents/rag_base.py` — shared retrieval + prompting logic used by the four document-backed

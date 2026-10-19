@@ -8,6 +8,9 @@ urlpatterns = [
     path("", views.index, name="index"),
     path("ask/", views.ask_view, name="ask"),
     path("feedback/", views.feedback_view, name="feedback"),
+    path("tickets/confirm/", views.ticket_confirm, name="ticket_confirm"),
+    path("tickets/", views.ticket_list, name="ticket_list"),
+    path("tickets/<int:pk>/", views.ticket_update, name="ticket_update"),
     path("upload/", views.upload_doc, name="upload"),
     path("add-text/", views.add_text_doc, name="add_text"),
     path("analytics/", views.analytics_view, name="analytics"),
@@ -18,6 +21,7 @@ urlpatterns = [
     path("conversations/<int:pk>/delete/", views.conversation_delete, name="conversation_delete"),
     path("accounts/login/", views.login_view, name="login"),
     path("accounts/face-login/", views.face_login_view, name="face_login"),
+    path("accounts/face-profile/delete/", views.face_profile_delete, name="face_profile_delete"),
     path("accounts/signup/", views.signup_view, name="signup"),
     path("accounts/logout/", views.logout_view, name="logout"),
 ]

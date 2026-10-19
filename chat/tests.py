@@ -6,15 +6,20 @@ from pathlib import Path
 from unittest.mock import Mock, patch
 
 from django.contrib.auth import get_user_model
+from django.contrib.auth.models import Permission
 from django.test import SimpleTestCase, TestCase
 
 from agents import semantic_cache
 from agents import general_assistant_agent
 from config import SEMANTIC_CACHE_TTL_SECONDS
-from .models import Conversation
+from .models import Conversation, KnowledgeDocument, Ticket
 
 
 User = get_user_model()
+
+
+def grant_permission(user, codename: str):
+    user.user_permissions.add(Permission.objects.get(content_type__app_label="chat", codename=codename))
 
 
 class AuthenticationTests(TestCase):
@@ -103,11 +108,13 @@ class ChatFlowTests(TestCase):
 
         for response in responses:
             self.assertEqual(response.status_code, 403)
-            self.assertEqual(response.json()["error"], "Staff access is required for this action.")
+            self.assertEqual(response.json()["error"], "You do not have permission for this action.")
 
     def test_staff_can_view_operational_pages_and_controls(self):
         self.user.is_staff = True
         self.user.save(update_fields=["is_staff"])
+        grant_permission(self.user, "manage_knowledge_base")
+        grant_permission(self.user, "view_organization_analytics")
 
         response = self.client.get("/")
         self.assertContains(response, "Upload document")
@@ -118,6 +125,7 @@ class ChatFlowTests(TestCase):
     def test_staff_can_add_and_index_manual_policy_text(self):
         self.user.is_staff = True
         self.user.save(update_fields=["is_staff"])
+        grant_permission(self.user, "manage_knowledge_base")
         refresh = Mock()
         orchestrator = ModuleType("agents.orchestrator")
         orchestrator.AGENT_REGISTRY = {"hr_policy": (type("Agent", (), {"refresh": refresh})(), "")}
@@ -144,6 +152,66 @@ class ChatFlowTests(TestCase):
             self.assertIn("New hires receive access instructions", source.read_text())
             index_file.assert_called_once()
             refresh.assert_called_once()
+            document = KnowledgeDocument.objects.get(domain="hr_policy", source="manual-onboarding-policy.md")
+            self.assertEqual(document.version, 1)
+            self.assertEqual(document.source_type, "manual")
+
+    def test_ticket_is_created_only_after_confirmation_and_is_idempotent(self):
+        payload = {"summary": "Monitor flickers after wake.", "priority": "high", "idempotency_key": "ticket-confirmation-0001"}
+
+        first = self.client.post("/tickets/confirm/", data=json.dumps(payload), content_type="application/json")
+        second = self.client.post("/tickets/confirm/", data=json.dumps(payload), content_type="application/json")
+
+        self.assertEqual(first.status_code, 200)
+        self.assertTrue(first.json()["created"])
+        self.assertEqual(second.status_code, 200)
+        self.assertFalse(second.json()["created"])
+        self.assertEqual(Ticket.objects.count(), 1)
+        self.assertEqual(Ticket.objects.get().priority, "high")
+
+    def test_ticket_request_stream_requires_confirmation(self):
+        ask_stream = Mock(
+            return_value=iter(
+                [
+                    {"type": "routing", "route": ["it_ticket"]},
+                    {"type": "ticket_request", "summary": "Keyboard is broken."},
+                ]
+            )
+        )
+        orchestrator = ModuleType("agents.orchestrator")
+        orchestrator.ask_stream = ask_stream
+
+        with patch("chat.views.GROQ_API_KEY", "test-key"), patch.dict(sys.modules, {"agents.orchestrator": orchestrator}):
+            response = self.client.post("/ask/", data=json.dumps({"question": "Create a ticket"}), content_type="application/json")
+            events = [json.loads(line) for line in b"".join(response.streaming_content).splitlines()]
+
+        self.assertTrue(any(event["type"] == "ticket_confirmation" for event in events))
+        self.assertEqual(Ticket.objects.count(), 0)
+
+    def test_ask_rate_limit_returns_retry_header(self):
+        with patch("chat.views.GROQ_API_KEY", "test-key"), patch("chat.views.is_limited", return_value=(True, 42)):
+            response = self.client.post("/ask/", data=json.dumps({"question": "Hello"}), content_type="application/json")
+
+        self.assertEqual(response.status_code, 429)
+        self.assertEqual(response["Retry-After"], "42")
+
+    def test_ticket_management_requires_explicit_permission(self):
+        ticket = Ticket.objects.create(user=self.user, summary="VPN is unavailable.")
+
+        self.assertEqual(self.client.get("/tickets/").status_code, 403)
+        grant_permission(self.user, "manage_tickets")
+        self.assertEqual(self.client.get("/tickets/").status_code, 200)
+
+        response = self.client.post(
+            f"/tickets/{ticket.pk}/",
+            data=json.dumps({"status": "in_progress", "priority": "urgent", "comment": "Investigating."}),
+            content_type="application/json",
+        )
+        ticket.refresh_from_db()
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(ticket.status, "in_progress")
+        self.assertEqual(ticket.priority, "urgent")
+        self.assertEqual(ticket.comments.count(), 1)
 
 
 class SemanticCacheTests(SimpleTestCase):

@@ -28,7 +28,7 @@
         New chat
       </button>
 
-      {% if request.user.is_staff %}
+      {% if can_manage_kb %}
       <button type="button" id="upload-btn" class="upload-btn">
           <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12"/></svg>
         Upload document
@@ -60,7 +60,7 @@
         {% endfor %}
       </nav>
 
-      {% if request.user.is_staff %}
+      {% if can_view_analytics %}
         <a href="{% url 'chat:analytics' %}" class="upload-btn" style="text-decoration:none;">
           <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 3v18h18M7 15v3M12 10v8M17 6v12"/></svg>
           Analytics
@@ -76,6 +76,9 @@
             <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/></svg>
           </button>
         </form>
+        {% if has_face_profile %}
+          <button type="button" id="remove-face-btn" class="icon-btn" title="Remove face login">◉</button>
+        {% endif %}
       </div>
     </aside>
 
@@ -147,7 +150,7 @@
     </div>
   </div>
 
-  {% if request.user.is_staff %}
+  {% if can_manage_kb %}
   <dialog id="upload-dialog">
       <form id="upload-form">
         <h3>Add a document to the knowledge base</h3>

@@ -27,6 +27,8 @@
       <div class="stat-card"><span class="stat-num">{{ total_up }} 👍</span><span class="stat-label">Thumbs up</span></div>
       <div class="stat-card"><span class="stat-num">{{ total_down }} 👎</span><span class="stat-label">Thumbs down</span></div>
       <div class="stat-card"><span class="stat-num">{{ open_tickets }}</span><span class="stat-label">Open IT tickets</span></div>
+      <div class="stat-card"><span class="stat-num">{{ knowledge_documents }}</span><span class="stat-label">Governed knowledge sources</span></div>
+      <div class="stat-card"><span class="stat-num">{% if average_latency_ms %}{{ average_latency_ms }} ms{% else %}—{% endif %}</span><span class="stat-label">Average answer latency</span></div>
     </section>
 
     <section class="panel">
@@ -63,6 +65,7 @@
         <div class="down-item">
           <span class="route-pill">{{ m.route|join:", "|default:"?" }}</span>
           <span class="down-text">{{ m.content|truncatechars:140 }}</span>
+          {% if m.feedback_note %}<span class="down-text">{{ m.feedback_note|truncatechars:100 }}</span>{% endif %}
           <span class="timestamp">{{ m.created_at|date:"d M H:i" }}</span>
         </div>
       {% empty %}
