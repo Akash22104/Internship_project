@@ -28,6 +28,5 @@ RUN DJANGO_DEBUG=0 python manage.py collectstatic --noinput
 
 EXPOSE 7860
 
-# Migrate the (ephemeral) sqlite db at startup, then serve.
-CMD python manage.py migrate --noinput && \
-    gunicorn webapp.wsgi:application --bind 0.0.0.0:7860 --workers 2 --timeout 120
+# Apply schema, then supervise both the web server and durable ingestion worker.
+CMD ["python", "docker_entrypoint.py"]

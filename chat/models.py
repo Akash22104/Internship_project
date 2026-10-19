@@ -37,6 +37,13 @@ class Ticket(models.Model):
         ("closed", "Closed"),
     ]
     PRIORITY_CHOICES = [("low", "Low"), ("normal", "Normal"), ("high", "High"), ("urgent", "Urgent")]
+    CATEGORY_CHOICES = [
+        ("account", "Account access"),
+        ("network", "Network / VPN"),
+        ("hardware", "Hardware"),
+        ("software", "Software"),
+        ("other", "Other"),
+    ]
 
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="tickets")
     summary = models.TextField()
@@ -45,6 +52,12 @@ class Ticket(models.Model):
     assigned_to = models.ForeignKey(
         settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="assigned_tickets"
     )
+    category = models.CharField(max_length=16, choices=CATEGORY_CHOICES, default="other")
+    recommended_priority = models.CharField(max_length=10, choices=PRIORITY_CHOICES, blank=True)
+    triage_confidence = models.FloatField(null=True, blank=True)
+    triage_reason = models.CharField(max_length=500, blank=True)
+    triage_details = models.JSONField(default=dict, blank=True)
+    suggested_resolution = models.TextField(blank=True)
     idempotency_key = models.CharField(max_length=64, unique=True, default=uuid.uuid4, editable=False)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
@@ -66,6 +79,14 @@ class Ticket(models.Model):
 class Message(models.Model):
     ROLE_CHOICES = [("user", "User"), ("assistant", "Assistant")]
     FEEDBACK_CHOICES = [(1, "Thumbs up"), (-1, "Thumbs down")]
+    REVIEW_STATUS_CHOICES = [("not_needed", "Not needed"), ("pending", "Pending review"), ("reviewed", "Reviewed")]
+    REVIEW_CATEGORY_CHOICES = [
+        ("", "Unclassified"),
+        ("wrong_answer", "Wrong answer"),
+        ("retrieval_gap", "Missing or wrong source"),
+        ("citation_issue", "Citation issue"),
+        ("other", "Other"),
+    ]
 
     conversation = models.ForeignKey(Conversation, on_delete=models.CASCADE, related_name="messages")
     role = models.CharField(max_length=10, choices=ROLE_CHOICES)
@@ -77,6 +98,14 @@ class Message(models.Model):
     evidence_label = models.CharField(max_length=20, default="unverified")
     feedback = models.SmallIntegerField(choices=FEEDBACK_CHOICES, null=True, blank=True)
     feedback_note = models.CharField(max_length=500, blank=True)
+    feedback_review_status = models.CharField(max_length=16, choices=REVIEW_STATUS_CHOICES, default="not_needed")
+    feedback_review_category = models.CharField(max_length=24, choices=REVIEW_CATEGORY_CHOICES, blank=True)
+    feedback_review_notes = models.TextField(
+        blank=True,
+        help_text="Enter a de-identified expected correction before approving this case for evaluation export.",
+    )
+    feedback_eval_approved = models.BooleanField(default=False)
+    feedback_reviewed_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -133,3 +162,58 @@ class AuditEvent(models.Model):
 
     class Meta:
         ordering = ["-created_at"]
+
+
+class KnowledgeIngestionJob(models.Model):
+    """Durable queue entry for parsing and indexing staff-supplied knowledge."""
+
+    STATUS_CHOICES = [
+        ("queued", "Queued"),
+        ("processing", "Processing"),
+        ("completed", "Completed"),
+        ("failed", "Failed"),
+    ]
+
+    domain = models.CharField(max_length=32, choices=KnowledgeDocument.DOMAIN_CHOICES)
+    source_name = models.CharField(max_length=255)
+    source_type = models.CharField(max_length=16, choices=[("upload", "Upload"), ("manual", "Manual")])
+    file = models.FileField(upload_to="knowledge-ingestion/queued/")
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="knowledge_ingestion_jobs")
+    status = models.CharField(max_length=16, choices=STATUS_CHOICES, default="queued", db_index=True)
+    error = models.CharField(max_length=500, blank=True)
+    chunks_added = models.PositiveIntegerField(null=True, blank=True)
+    document_version = models.PositiveIntegerField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    started_at = models.DateTimeField(null=True, blank=True)
+    finished_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["created_at"]
+
+    def __str__(self):
+        return f"{self.domain}: {self.source_name} ({self.status})"
+
+
+class SupportAction(models.Model):
+    """Allowlisted ticket changes that require a staff approval before execution."""
+
+    ACTION_CHOICES = [("priority", "Change ticket priority"), ("status", "Change ticket status")]
+    STATUS_CHOICES = [("pending", "Pending approval"), ("approved", "Approved"), ("rejected", "Rejected")]
+
+    ticket = models.ForeignKey(Ticket, on_delete=models.CASCADE, related_name="proposed_actions")
+    action_type = models.CharField(max_length=16, choices=ACTION_CHOICES)
+    proposed_value = models.CharField(max_length=16)
+    rationale = models.CharField(max_length=500)
+    requested_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="requested_support_actions")
+    status = models.CharField(max_length=16, choices=STATUS_CHOICES, default="pending", db_index=True)
+    reviewed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="reviewed_support_actions"
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    reviewed_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return f"{self.ticket.number}: {self.get_action_type_display()} → {self.proposed_value} ({self.status})"

@@ -86,9 +86,38 @@ Then use http://127.0.0.1:8000/admin/ to manage users. Grant the relevant `chat`
 to show **Upload document**, **Add policy/data**, and **Analytics** controls in the main
 application; staff status alone is not enough.
 
-Manual policies and data are added from **Add policy/data**. They are stored under
-`data/<domain>/uploads/`, indexed immediately, and become searchable without rebuilding all
-vector stores.
+Manual policies and data are added from **Add policy/data**. They are stored in the ingestion queue,
+then copied under `data/<domain>/uploads/` and indexed by the worker without rebuilding all vector
+stores.
+
+## Support automation and model quality
+
+- Confirmed IT tickets receive an AI triage category, recommended priority, and a confidence/reason
+  record. Ticket creation remains explicitly confirmed by the employee. A documented fix is only
+  suggested when the IT knowledge agent retrieved a supporting source; keyword triage remains as a
+  fallback if the model provider is unavailable.
+- Knowledge uploads are durably queued in Django and processed by a separate worker. Run
+  `python manage.py process_knowledge_jobs` alongside the web server. Add `--once` for a one-shot
+  worker; queued, processing, completed, and failed jobs are visible in Django Admin. Persist
+  `MEDIA_ROOT` in deployments because queued source files are held there until processed. The
+  Docker entrypoint supervises the worker and web server together; local deployments should run
+  both processes.
+- Negative answer feedback enters a review queue in Django Admin. Reviewers assign an issue category
+  and a de-identified reference note, then approve selected reviewed examples for export with
+  `python manage.py export_feedback_eval`. Exported examples are for human-curated evaluation, not
+  automatic model training.
+- Staff with `chat.manage_tickets` can propose only ticket priority or status changes. A different
+  staff member must approve or reject the proposal; approved changes are applied and audited. This
+  allowlist is intentionally limited to changes supported by the app. If triage recommends a
+  different priority than the employee selected, it creates a pending approval for support staff.
+- In Django Admin, filter **Messages** by pending feedback, assign a review category and a
+  de-identified reference note, then approve curated examples for export. The **Support actions**
+  list exposes pending priority/status proposals for independent review.
+- `python -m tests.evaluation` measures routing, expected-specialist retrieval hits, citations, and
+  LLM-judged faithfulness. Optional thresholds fail the evaluation command when a metric regresses.
+  A manual GitHub Actions workflow runs the paid model-backed evaluation when repository variable
+  `ENABLE_RAG_EVAL=true` and secret `GROQ_API_KEY` are configured. Django CI checks migrations and
+  runs application tests on Python 3.11 and 3.12, matching local development and the Docker image.
 
 ## Embeddings: local vs. Voyage AI
 

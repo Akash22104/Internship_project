@@ -7,12 +7,21 @@ from unittest.mock import Mock, patch
 
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Permission
-from django.test import SimpleTestCase, TestCase
+from django.core.files.base import ContentFile
+from django.core.files.uploadedfile import SimpleUploadedFile
+from django.test import SimpleTestCase, TestCase, override_settings
 
 from agents import semantic_cache
 from agents import general_assistant_agent
 from config import SEMANTIC_CACHE_TTL_SECONDS
-from .models import Conversation, KnowledgeDocument, Ticket
+from .models import (
+    Conversation,
+    KnowledgeDocument,
+    KnowledgeIngestionJob,
+    Message,
+    SupportAction,
+    Ticket,
+)
 
 
 User = get_user_model()
@@ -122,17 +131,11 @@ class ChatFlowTests(TestCase):
         self.assertContains(response, "Analytics")
         self.assertEqual(self.client.get("/analytics/").status_code, 200)
 
-    def test_staff_can_add_and_index_manual_policy_text(self):
+    def test_staff_can_add_manual_policy_text_to_ingestion_queue(self):
         self.user.is_staff = True
         self.user.save(update_fields=["is_staff"])
         grant_permission(self.user, "manage_knowledge_base")
-        refresh = Mock()
-        orchestrator = ModuleType("agents.orchestrator")
-        orchestrator.AGENT_REGISTRY = {"hr_policy": (type("Agent", (), {"refresh": refresh})(), "")}
-
-        with tempfile.TemporaryDirectory() as temp_dir, patch("chat.views.DATA_DIR", Path(temp_dir)), patch(
-            "ingestion.upload.index_file", return_value=2
-        ) as index_file, patch.dict(sys.modules, {"agents.orchestrator": orchestrator}):
+        with tempfile.TemporaryDirectory() as media_dir, override_settings(MEDIA_ROOT=Path(media_dir)):
             response = self.client.post(
                 "/add-text/",
                 data=json.dumps(
@@ -145,22 +148,28 @@ class ChatFlowTests(TestCase):
                 content_type="application/json",
             )
 
-            self.assertEqual(response.status_code, 200)
-            self.assertEqual(response.json()["chunks_added"], 2)
-            source = Path(temp_dir) / "hr_policy" / "uploads" / "manual-onboarding-policy.md"
-            self.assertTrue(source.exists())
-            self.assertIn("New hires receive access instructions", source.read_text())
-            index_file.assert_called_once()
-            refresh.assert_called_once()
-            document = KnowledgeDocument.objects.get(domain="hr_policy", source="manual-onboarding-policy.md")
-            self.assertEqual(document.version, 1)
-            self.assertEqual(document.source_type, "manual")
+            self.assertEqual(response.status_code, 202)
+            job = KnowledgeIngestionJob.objects.get(pk=response.json()["job_id"])
+            self.assertEqual(job.status, "queued")
+            self.assertEqual(job.domain, "hr_policy")
+            self.assertEqual(job.source_name, "manual-onboarding-policy.md")
+            self.assertIn("New hires receive access instructions", job.file.read().decode("utf-8"))
+            self.assertFalse(KnowledgeDocument.objects.filter(domain="hr_policy").exists())
 
     def test_ticket_is_created_only_after_confirmation_and_is_idempotent(self):
         payload = {"summary": "Monitor flickers after wake.", "priority": "high", "idempotency_key": "ticket-confirmation-0001"}
 
-        first = self.client.post("/tickets/confirm/", data=json.dumps(payload), content_type="application/json")
-        second = self.client.post("/tickets/confirm/", data=json.dumps(payload), content_type="application/json")
+        triage = {
+            "category": "hardware",
+            "recommended_priority": "normal",
+            "confidence": 0.91,
+            "reason": "Single device display issue.",
+            "details": {"affected_service": "monitor", "symptoms": "Flickers after wake", "impact": "one employee"},
+            "suggested_resolution": "",
+        }
+        with patch("chat.triage.triage_ticket", return_value=triage):
+            first = self.client.post("/tickets/confirm/", data=json.dumps(payload), content_type="application/json")
+            second = self.client.post("/tickets/confirm/", data=json.dumps(payload), content_type="application/json")
 
         self.assertEqual(first.status_code, 200)
         self.assertTrue(first.json()["created"])
@@ -168,6 +177,104 @@ class ChatFlowTests(TestCase):
         self.assertFalse(second.json()["created"])
         self.assertEqual(Ticket.objects.count(), 1)
         self.assertEqual(Ticket.objects.get().priority, "high")
+        self.assertEqual(Ticket.objects.get().category, "hardware")
+        self.assertEqual(Ticket.objects.get().recommended_priority, "normal")
+        self.assertEqual(SupportAction.objects.get().status, "pending")
+
+    def test_ai_priority_recommendation_requires_separate_staff_approval(self):
+        self.user.is_staff = True
+        self.user.save(update_fields=["is_staff"])
+        grant_permission(self.user, "manage_tickets")
+        ticket = Ticket.objects.create(user=self.user, summary="VPN unavailable", priority="normal")
+        action = SupportAction.objects.create(
+            ticket=ticket,
+            action_type="priority",
+            proposed_value="high",
+            rationale="The reported access outage blocks work.",
+            requested_by=self.user,
+        )
+        payload = json.dumps({"decision": "approve"})
+
+        self.assertEqual(
+            self.client.post(f"/ticket-actions/{action.pk}/decision/", data=payload, content_type="application/json").status_code,
+            403,
+        )
+        approver = User.objects.create_user(username="support", password="strong-password", is_staff=True)
+        grant_permission(approver, "manage_tickets")
+        self.client.force_login(approver)
+        response = self.client.post(
+            f"/ticket-actions/{action.pk}/decision/", data=payload, content_type="application/json"
+        )
+
+        ticket.refresh_from_db()
+        action.refresh_from_db()
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(action.status, "approved")
+        self.assertEqual(ticket.priority, "high")
+
+    def test_negative_feedback_enters_review_queue(self):
+        conversation = Conversation.objects.create(user=self.user, title="Question")
+        message = Message.objects.create(conversation=conversation, role="assistant", content="Answer")
+
+        response = self.client.post(
+            "/feedback/",
+            data=json.dumps({"message_id": message.pk, "value": -1, "note": "Wrong source"}),
+            content_type="application/json",
+        )
+
+        message.refresh_from_db()
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(message.feedback_review_status, "pending")
+        self.assertEqual(message.feedback_note, "Wrong source")
+
+    def test_staff_upload_is_queued_for_background_indexing(self):
+        self.user.is_staff = True
+        self.user.save(update_fields=["is_staff"])
+        grant_permission(self.user, "manage_knowledge_base")
+        upload = SimpleUploadedFile("vpn-guide.txt", b"Restart the VPN client and sign in again.", content_type="text/plain")
+
+        response = self.client.post("/upload/", {"domain": "it_helpdesk", "file": upload})
+
+        self.assertEqual(response.status_code, 202)
+        job = KnowledgeIngestionJob.objects.get(pk=response.json()["job_id"])
+        self.assertEqual(job.status, "queued")
+        self.assertEqual(job.source_name, "vpn-guide.txt")
+        self.assertEqual(job.file.read(), b"Restart the VPN client and sign in again.")
+
+    def test_knowledge_worker_indexes_and_completes_queued_job(self):
+        self.user.is_staff = True
+        self.user.save(update_fields=["is_staff"])
+        with tempfile.TemporaryDirectory() as media_dir, tempfile.TemporaryDirectory() as data_dir:
+            with override_settings(MEDIA_ROOT=Path(media_dir)):
+                job = KnowledgeIngestionJob.objects.create(
+                    domain="it_helpdesk",
+                    source_name="vpn-guide.md",
+                    source_type="manual",
+                    created_by=self.user,
+                )
+                job.file.save("vpn-guide.md", ContentFile(b"# VPN\nRestart the client."), save=True)
+                refresh = Mock()
+                fake_orchestrator = ModuleType("agents.orchestrator")
+                fake_orchestrator.AGENT_REGISTRY = {"it_helpdesk": (type("Agent", (), {"refresh": refresh})(), "")}
+                with patch("chat.knowledge_jobs.DATA_DIR", Path(data_dir)), patch(
+                    "ingestion.upload.index_file", return_value=2
+                ) as index_file, patch.object(semantic_cache, "clear") as clear_cache, patch.dict(
+                    sys.modules, {"agents.orchestrator": fake_orchestrator}
+                ):
+                    from chat.knowledge_jobs import process_next_job
+
+                    processed_id = process_next_job()
+
+                job.refresh_from_db()
+                self.assertEqual(processed_id, job.pk)
+                self.assertEqual(job.status, "completed")
+                self.assertEqual(job.chunks_added, 2)
+                self.assertEqual(job.document_version, 1)
+                self.assertTrue((Path(data_dir) / "it_helpdesk" / "uploads" / "vpn-guide.md").exists())
+                index_file.assert_called_once()
+                refresh.assert_called_once()
+                clear_cache.assert_called_once()
+                self.assertTrue(KnowledgeDocument.objects.filter(source="vpn-guide.md", version=1).exists())
 
     def test_ticket_request_stream_requires_confirmation(self):
         ask_stream = Mock(
@@ -249,3 +356,16 @@ class GroundingTests(SimpleTestCase):
         self.assertEqual(result.answer, generic_answer)
         self.assertEqual(result.sources, [])
         self.assertEqual(events, [{"sources": [], "chunks": []}, {"delta": generic_answer}])
+
+
+class TicketTriageTests(SimpleTestCase):
+    def test_fallback_triage_handles_provider_unavailable(self):
+        from .triage import triage_ticket
+
+        with patch("chat.triage.GROQ_API_KEY", None):
+            result = triage_ticket("The VPN outage is blocking access for everyone.")
+
+        self.assertEqual(result["category"], "network")
+        self.assertEqual(result["recommended_priority"], "high")
+        self.assertIn("blocking access", result["details"]["symptoms"])
+        self.assertEqual(result["suggested_resolution"], "")

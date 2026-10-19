@@ -13,8 +13,10 @@ from django.contrib.auth import login as auth_login
 from django.contrib.auth import logout as auth_logout
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.forms import AuthenticationForm, UserCreationForm
+from django.db import transaction
 from django.http import JsonResponse, StreamingHttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.utils import timezone
 from django.views.decorators.http import require_GET, require_POST
 
 from config import (
@@ -30,7 +32,17 @@ from config import (
     VECTOR_DOMAINS,
 )
 
-from .models import AuditEvent, Conversation, FaceProfile, KnowledgeDocument, Message, Ticket, TicketComment
+from .models import (
+    AuditEvent,
+    Conversation,
+    FaceProfile,
+    KnowledgeDocument,
+    KnowledgeIngestionJob,
+    Message,
+    SupportAction,
+    Ticket,
+    TicketComment,
+)
 from .rate_limit import is_limited
 
 User = get_user_model()
@@ -302,7 +314,22 @@ def feedback_view(request):
     )
     message.feedback = value
     message.feedback_note = note
-    message.save(update_fields=["feedback", "feedback_note"])
+    message.feedback_review_status = "pending" if value == -1 else "not_needed"
+    message.feedback_review_category = ""
+    message.feedback_review_notes = ""
+    message.feedback_eval_approved = False
+    message.feedback_reviewed_at = None
+    message.save(
+        update_fields=[
+            "feedback",
+            "feedback_note",
+            "feedback_review_status",
+            "feedback_review_category",
+            "feedback_review_notes",
+            "feedback_eval_approved",
+            "feedback_reviewed_at",
+        ]
+    )
     _audit(request.user, "answer_feedback_recorded", value=value, has_note=bool(note), route=message.route)
     return JsonResponse({"ok": True, "feedback": message.feedback})
 
@@ -326,19 +353,64 @@ def ticket_confirm(request):
     if not re.fullmatch(r"[A-Za-z0-9_-]{16,64}", idempotency_key):
         return JsonResponse({"error": "Invalid ticket confirmation key."}, status=400)
 
-    ticket, created = Ticket.objects.get_or_create(
-        idempotency_key=idempotency_key,
-        defaults={"user": request.user, "summary": summary, "priority": priority},
-    )
+    ticket = Ticket.objects.filter(idempotency_key=idempotency_key).first()
+    created = False
+    if ticket is None:
+        from .triage import triage_ticket
+
+        triage = triage_ticket(summary)
+        ticket, created = Ticket.objects.get_or_create(
+            idempotency_key=idempotency_key,
+            defaults={
+                "user": request.user,
+                "summary": summary,
+                "priority": priority,
+                "category": triage["category"],
+                "recommended_priority": triage["recommended_priority"],
+                "triage_confidence": triage["confidence"],
+                "triage_reason": triage["reason"],
+                "triage_details": triage["details"],
+                "suggested_resolution": triage["suggested_resolution"],
+            },
+        )
     if ticket.user_id != request.user.id:
         return JsonResponse({"error": "Ticket confirmation could not be verified."}, status=404)
     if created:
         _audit(request.user, "ticket_created", ticket=ticket.number, priority=priority)
+        if ticket.recommended_priority and ticket.recommended_priority != ticket.priority:
+            proposed = SupportAction.objects.create(
+                ticket=ticket,
+                action_type="priority",
+                proposed_value=ticket.recommended_priority,
+                rationale=(f"AI triage recommendation: {ticket.triage_reason}"[:500]),
+                requested_by=request.user,
+            )
+            _audit(
+                request.user,
+                "support_action_proposed",
+                ticket=ticket.number,
+                action_id=proposed.pk,
+                action_type="priority",
+                source="ticket_triage",
+            )
     return JsonResponse(
         {
             "ok": True,
             "created": created,
-            "ticket": {"number": ticket.number, "summary": ticket.summary, "priority": ticket.priority, "status": ticket.status},
+            "ticket": {
+                "number": ticket.number,
+                "summary": ticket.summary,
+                "priority": ticket.priority,
+                "status": ticket.status,
+                "triage": {
+                    "category": ticket.category,
+                    "recommended_priority": ticket.recommended_priority,
+                    "confidence": ticket.triage_confidence,
+                    "reason": ticket.triage_reason,
+                    "details": ticket.triage_details,
+                    "suggested_resolution": ticket.suggested_resolution,
+                },
+            },
         }
     )
 
@@ -349,7 +421,10 @@ def ticket_list(request):
     if denied := _permission_required(request, "chat.manage_tickets"):
         return denied
 
-    tickets = Ticket.objects.select_related("user", "assigned_to").prefetch_related("comments__author")[:100]
+    tickets = (
+        Ticket.objects.select_related("user", "assigned_to")
+        .prefetch_related("comments__author", "proposed_actions__requested_by", "proposed_actions__reviewed_by")[:100]
+    )
     return JsonResponse(
         {
             "tickets": [
@@ -357,12 +432,30 @@ def ticket_list(request):
                     "number": ticket.number,
                     "summary": ticket.summary,
                     "priority": ticket.priority,
+                    "recommended_priority": ticket.recommended_priority,
+                    "category": ticket.category,
+                    "triage_confidence": ticket.triage_confidence,
+                    "triage_reason": ticket.triage_reason,
+                    "triage_details": ticket.triage_details,
+                    "suggested_resolution": ticket.suggested_resolution,
                     "status": ticket.status,
                     "requester": ticket.user.username,
                     "assignee": ticket.assigned_to.username if ticket.assigned_to else None,
                     "comments": [
                         {"author": comment.author.username, "body": comment.body, "created_at": comment.created_at.isoformat()}
                         for comment in ticket.comments.all()
+                    ],
+                    "proposed_actions": [
+                        {
+                            "id": action.pk,
+                            "action_type": action.action_type,
+                            "proposed_value": action.proposed_value,
+                            "rationale": action.rationale,
+                            "requested_by": action.requested_by.username,
+                            "status": action.status,
+                            "reviewed_by": action.reviewed_by.username if action.reviewed_by else None,
+                        }
+                        for action in ticket.proposed_actions.all()
                     ],
                 }
                 for ticket in tickets
@@ -408,7 +501,7 @@ def upload_doc(request):
     if denied := _permission_required(request, "chat.manage_knowledge_base"):
         return denied
 
-    from ingestion.upload import SUPPORTED_EXTENSIONS, index_file, validate_upload  # lazy: pulls in chroma/embeddings
+    from ingestion.upload import SUPPORTED_EXTENSIONS, validate_upload
 
     domain = request.POST.get("domain", "")
     if domain not in VECTOR_DOMAINS:
@@ -433,48 +526,12 @@ def upload_doc(request):
     safe_name = re.sub(r"[^\w.\- ]", "_", Path(upload.name).name)
     if safe_name in {"", ".", ".."}:
         return JsonResponse({"error": "The file name is invalid."}, status=400)
-    dest_dir = DATA_DIR / domain / "uploads"
-    dest_dir.mkdir(parents=True, exist_ok=True)
-    dest = dest_dir / safe_name
-
-    temporary_path = None
-    try:
-        # Keep the previous file in place until parsing and indexing succeeded.
-        with tempfile.NamedTemporaryFile(dir=dest_dir, prefix=".upload-", suffix=suffix, delete=False) as temporary:
-            temporary_path = Path(temporary.name)
-            for chunk in upload.chunks():
-                temporary.write(chunk)
-        chunks_added = index_file(domain, temporary_path, source_name=safe_name)
-        temporary_path.replace(dest)
-    except ValueError as exc:
-        if temporary_path:
-            temporary_path.unlink(missing_ok=True)
-        return JsonResponse({"error": str(exc)}, status=400)
-    except Exception:
-        if temporary_path:
-            temporary_path.unlink(missing_ok=True)
-        return JsonResponse({"error": "The document could not be indexed. Please try again."}, status=500)
-
-    # Rebuild that agent's BM25 index so the new document is keyword-searchable immediately.
-    from agents import semantic_cache
-    from agents.orchestrator import AGENT_REGISTRY
-
-    refresh = getattr(AGENT_REGISTRY[domain][0], "refresh", None)
-    if refresh:
-        refresh()
-    semantic_cache.clear()  # cached answers may now be stale
-    document = _record_knowledge_document(request.user, domain, safe_name, "upload", dest.read_bytes())
-    _audit(
-        request.user,
-        "knowledge_document_indexed",
-        domain=domain,
-        source=safe_name,
-        source_type="upload",
-        version=document.version,
-        chunks_added=chunks_added,
+    job = KnowledgeIngestionJob.objects.create(
+        domain=domain, source_name=safe_name, source_type="upload", created_by=request.user
     )
-
-    return JsonResponse({"ok": True, "source": safe_name, "chunks_added": chunks_added, "version": document.version})
+    job.file.save(safe_name, ContentFile(upload.read()), save=True)
+    _audit(request.user, "knowledge_ingestion_queued", job_id=job.pk, domain=domain, source=safe_name)
+    return JsonResponse({"ok": True, "job_id": job.pk, "status": job.status, "source": safe_name}, status=202)
 
 
 @login_required
@@ -483,8 +540,6 @@ def add_text_doc(request):
     """Create and immediately index a staff-authored Markdown policy or data source."""
     if denied := _permission_required(request, "chat.manage_knowledge_base"):
         return denied
-
-    from ingestion.upload import index_file
 
     try:
         payload = json.loads(request.body)
@@ -511,45 +566,99 @@ def add_text_doc(request):
     if len(text) > MAX_EXTRACTED_TEXT_CHARS:
         return JsonResponse({"error": "The policy or data content is too large to index safely."}, status=400)
 
-    dest_dir = DATA_DIR / domain / "uploads"
-    dest_dir.mkdir(parents=True, exist_ok=True)
-    dest = dest_dir / safe_name
-    temporary_path = None
+    job = KnowledgeIngestionJob.objects.create(
+        domain=domain, source_name=safe_name, source_type="manual", created_by=request.user
+    )
+    job.file.save(safe_name, ContentFile(text.encode("utf-8")), save=True)
+    _audit(request.user, "knowledge_ingestion_queued", job_id=job.pk, domain=domain, source=safe_name)
+    return JsonResponse({"ok": True, "job_id": job.pk, "status": job.status, "source": safe_name}, status=202)
+
+
+@login_required
+@require_GET
+def knowledge_job_status(request, pk):
+    if denied := _permission_required(request, "chat.manage_knowledge_base"):
+        return denied
+    job = get_object_or_404(KnowledgeIngestionJob, pk=pk)
+    return JsonResponse(
+        {
+            "id": job.pk,
+            "source": job.source_name,
+            "status": job.status,
+            "error": job.error,
+            "chunks_added": job.chunks_added,
+            "version": job.document_version,
+        }
+    )
+
+
+@login_required
+@require_POST
+def ticket_action_propose(request, pk):
+    if denied := _permission_required(request, "chat.manage_tickets"):
+        return denied
+    ticket = get_object_or_404(Ticket, pk=pk)
     try:
-        with tempfile.NamedTemporaryFile(
-            mode="w", encoding="utf-8", dir=dest_dir, prefix=".manual-", suffix=".md", delete=False
-        ) as temporary:
-            temporary_path = Path(temporary.name)
-            temporary.write(text)
-        chunks_added = index_file(domain, temporary_path, source_name=safe_name)
-        temporary_path.replace(dest)
-    except ValueError as exc:
-        if temporary_path:
-            temporary_path.unlink(missing_ok=True)
-        return JsonResponse({"error": str(exc)}, status=400)
-    except Exception:
-        if temporary_path:
-            temporary_path.unlink(missing_ok=True)
-        return JsonResponse({"error": "The policy or data could not be indexed. Please try again."}, status=500)
+        payload = json.loads(request.body)
+    except json.JSONDecodeError:
+        return JsonResponse({"error": "Invalid JSON body."}, status=400)
 
-    from agents import semantic_cache
-    from agents.orchestrator import AGENT_REGISTRY
+    action_type = payload.get("action_type")
+    value = str(payload.get("proposed_value", ""))
+    rationale = (payload.get("rationale") or "").strip()[:500]
+    allowed_values = {
+        "priority": set(dict(Ticket.PRIORITY_CHOICES)),
+        "status": set(dict(Ticket.STATUS_CHOICES)),
+    }
+    if action_type not in allowed_values or value not in allowed_values[action_type] or not rationale:
+        return JsonResponse({"error": "Provide a valid ticket change and a short rationale."}, status=400)
 
-    refresh = getattr(AGENT_REGISTRY[domain][0], "refresh", None)
-    if refresh:
-        refresh()
-    semantic_cache.clear()
-    document = _record_knowledge_document(request.user, domain, safe_name, "manual", dest.read_bytes())
+    action = SupportAction.objects.create(
+        ticket=ticket,
+        action_type=action_type,
+        proposed_value=value,
+        rationale=rationale,
+        requested_by=request.user,
+    )
+    _audit(request.user, "support_action_proposed", ticket=ticket.number, action_id=action.pk, action_type=action_type)
+    return JsonResponse({"ok": True, "action_id": action.pk, "status": action.status}, status=201)
+
+
+@login_required
+@require_POST
+def ticket_action_decide(request, pk):
+    if denied := _permission_required(request, "chat.manage_tickets"):
+        return denied
+    try:
+        payload = json.loads(request.body)
+    except json.JSONDecodeError:
+        return JsonResponse({"error": "Invalid JSON body."}, status=400)
+    decision = payload.get("decision")
+    if decision not in {"approve", "reject"}:
+        return JsonResponse({"error": "decision must be approve or reject."}, status=400)
+
+    with transaction.atomic():
+        action = get_object_or_404(SupportAction.objects.select_for_update().select_related("ticket"), pk=pk)
+        if action.status != "pending":
+            return JsonResponse({"error": "This action has already been reviewed."}, status=409)
+        if action.requested_by_id == request.user.id:
+            return JsonResponse({"error": "A different staff member must review this action."}, status=403)
+        action.status = "approved" if decision == "approve" else "rejected"
+        action.reviewed_by = request.user
+        action.reviewed_at = timezone.now()
+        action.save(update_fields=["status", "reviewed_by", "reviewed_at"])
+        if decision == "approve":
+            setattr(action.ticket, action.action_type, action.proposed_value)
+            action.ticket.save(update_fields=[action.action_type, "updated_at"])
+
     _audit(
         request.user,
-        "knowledge_document_indexed",
-        domain=domain,
-        source=safe_name,
-        source_type="manual",
-        version=document.version,
-        chunks_added=chunks_added,
+        "support_action_decided",
+        action_id=action.pk,
+        ticket=action.ticket.number,
+        decision=decision,
     )
-    return JsonResponse({"ok": True, "source": safe_name, "chunks_added": chunks_added, "version": document.version})
+    return JsonResponse({"ok": True, "action_id": action.pk, "status": action.status})
 
 
 @login_required

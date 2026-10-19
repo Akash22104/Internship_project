@@ -5,7 +5,17 @@ import threading
 from django.apps import AppConfig
 
 # Commands that shouldn't trigger the model warm-up.
-_SKIP_COMMANDS = {"migrate", "makemigrations", "collectstatic", "createsuperuser", "shell", "test", "check"}
+_SKIP_COMMANDS = {
+    "migrate",
+    "makemigrations",
+    "collectstatic",
+    "createsuperuser",
+    "shell",
+    "test",
+    "check",
+    "process_knowledge_jobs",
+    "export_feedback_eval",
+}
 
 
 class ChatConfig(AppConfig):

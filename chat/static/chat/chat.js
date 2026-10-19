@@ -273,7 +273,15 @@ function attachTicketConfirmation(row, ticketRequest) {
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Ticket could not be created.");
-      status.textContent = `${data.created ? "Created" : "Already created"}: ${data.ticket.number}`;
+      const triage = data.ticket.triage || {};
+      const recommended = triage.recommended_priority ? ` · AI suggests ${triage.recommended_priority} priority` : "";
+      status.textContent = `${data.created ? "Created" : "Already created"}: ${data.ticket.number} · ${triage.category || "other"}${recommended}`;
+      if (triage.suggested_resolution) {
+        const suggestion = document.createElement("p");
+        suggestion.className = "ticket-triage-suggestion";
+        suggestion.textContent = `Suggested documented fix: ${triage.suggested_resolution}`;
+        panel.appendChild(suggestion);
+      }
       priority.disabled = true;
       create.remove();
     } catch (error) {
@@ -662,6 +670,32 @@ newChatBtn.addEventListener("click", startNewChat);
 
 /* ---------- Document upload (staff only) ---------- */
 
+async function watchIngestionJob(jobId, statusEl, source) {
+  const maxAttempts = 120;
+  for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
+    await new Promise((resolve) => setTimeout(resolve, 2000));
+    try {
+      const res = await fetch(`/knowledge-jobs/${jobId}/`);
+      const job = await res.json();
+      if (!res.ok) throw new Error(job.error || "Could not read ingestion status.");
+      if (job.status === "completed") {
+        statusEl.textContent = `✓ Indexed ${job.chunks_added} chunks from "${source}" (version ${job.version}).`;
+        return true;
+      }
+      if (job.status === "failed") {
+        statusEl.textContent = `Indexing failed: ${job.error || "Please check the worker log and retry."}`;
+        return false;
+      }
+      statusEl.textContent = `Knowledge job ${job.status}… Keep the knowledge worker running.`;
+    } catch (error) {
+      statusEl.textContent = error.message || "Could not read ingestion status.";
+      return false;
+    }
+  }
+  statusEl.textContent = "Still queued. Check that `python manage.py process_knowledge_jobs` is running.";
+  return false;
+}
+
 const uploadBtn = document.getElementById("upload-btn");
 if (uploadBtn) {
   const uploadDialog = document.getElementById("upload-dialog");
@@ -678,7 +712,7 @@ if (uploadBtn) {
   uploadForm.addEventListener("submit", async (event) => {
     event.preventDefault();
     const formData = new FormData(uploadForm);
-    uploadStatus.textContent = "Uploading & indexing... (this can take a moment)";
+    uploadStatus.textContent = "Uploading document to the indexing queue…";
     try {
       const res = await fetch("/upload/", {
         method: "POST",
@@ -690,8 +724,9 @@ if (uploadBtn) {
         uploadStatus.textContent = data.error || "Upload failed.";
         return;
       }
-      uploadStatus.textContent = `✓ Indexed ${data.chunks_added} chunk${data.chunks_added === 1 ? "" : "s"} from "${data.source}" — ask away!`;
+      uploadStatus.textContent = `Queued "${data.source}" for indexing.`;
       uploadForm.querySelector("input[type=file]").value = "";
+      void watchIngestionJob(data.job_id, uploadStatus, data.source);
     } catch {
       uploadStatus.textContent = "Upload failed — check your connection.";
     }
@@ -728,7 +763,7 @@ if (addTextBtn) {
   textForm.addEventListener("submit", async (event) => {
     event.preventDefault();
     const formData = new FormData(textForm);
-    textStatus.textContent = "Saving & indexing...";
+    textStatus.textContent = "Saving to the indexing queue…";
     try {
       const res = await fetch("/add-text/", {
         method: "POST",
@@ -744,8 +779,9 @@ if (addTextBtn) {
         textStatus.textContent = data.error || "Could not save the policy/data.";
         return;
       }
-      textStatus.textContent = `✓ Indexed ${data.chunks_added} chunk${data.chunks_added === 1 ? "" : "s"} from "${data.source}".`;
+      textStatus.textContent = `Queued "${data.source}" for indexing.`;
       textForm.reset();
+      void watchIngestionJob(data.job_id, textStatus, data.source);
     } catch {
       textStatus.textContent = "Could not save the policy/data — check your connection.";
     }

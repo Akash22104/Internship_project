@@ -99,7 +99,7 @@ def _judge(llm, prompt: str, key: str) -> tuple[bool | None, str]:
         return None, f"judge error: {exc}"
 
 
-def run(use_judge: bool = True, baseline: bool = False) -> dict:
+def run(use_judge: bool = True, baseline: bool = False, thresholds: dict[str, float] | None = None) -> dict:
     from config import AGENT_MODEL, get_llm
     from agents import general_assistant_agent, orchestrator
 
@@ -117,6 +117,15 @@ def run(use_judge: bool = True, baseline: bool = False) -> dict:
         chunks = [c for r in out.get("agent_answers", {}).values() for c in r.get("chunks", [])]
         doc_backed = bool(set(out["route"]) & DOC_BACKED)
         cites = bool(re.search(r"\[source:|Sources?:", answer)) if doc_backed else None
+        # A retrieval hit means the expected document-backed specialist returned at least one context chunk.
+        expected_domains = next(
+            (set(option) & DOC_BACKED for option in case["routes"] if set(option) == set(route)), set()
+        )
+        retrieval_hit = (
+            any(out.get("agent_answers", {}).get(domain, {}).get("chunks") for domain in expected_domains)
+            if expected_domains
+            else None
+        )
 
         faithful, reason = (None, "")
         if use_judge and doc_backed and chunks:
@@ -139,6 +148,7 @@ def run(use_judge: bool = True, baseline: bool = False) -> dict:
                 "route": out["route"],
                 "route_ok": route_ok,
                 "cites_sources": cites,
+                "retrieval_hit": retrieval_hit,
                 "faithful": faithful,
                 "judge_reason": reason,
                 "baseline_fabricated": fabricated,
@@ -155,6 +165,7 @@ def run(use_judge: bool = True, baseline: bool = False) -> dict:
         "total_questions": len(results),
         "routing_accuracy_pct": rate([r["route_ok"] for r in results]),
         "citation_rate_pct": rate([r["cites_sources"] for r in results]),
+        "retrieval_hit_rate_pct": rate([r["retrieval_hit"] for r in results]),
         "faithfulness_pct": rate([r["faithful"] for r in results]),
         "baseline_fabrication_pct": rate([r["baseline_fabricated"] for r in results]),
     }
@@ -167,11 +178,22 @@ def run(use_judge: bool = True, baseline: bool = False) -> dict:
     print(f"Routing accuracy : {summary['routing_accuracy_pct']}%")
     if summary["citation_rate_pct"] is not None:
         print(f"Citation rate    : {summary['citation_rate_pct']}%  (doc-backed answers citing sources)")
+    if summary["retrieval_hit_rate_pct"] is not None:
+        print(f"Retrieval hit rate: {summary['retrieval_hit_rate_pct']}%  (expected specialist returned context)")
     if summary["faithfulness_pct"] is not None:
         print(f"Faithfulness     : {summary['faithfulness_pct']}%  (LLM-judged, doc-backed answers)")
     if summary["baseline_fabrication_pct"] is not None:
         print(f"No-RAG baseline  : {summary['baseline_fabrication_pct']}% answers fabricated company facts")
     print(f"\nFull report: {report_path}")
+    failures = []
+    for key, minimum in (thresholds or {}).items():
+        actual = summary.get(key)
+        if actual is None or actual < minimum:
+            failures.append(f"{key}={actual} (minimum {minimum})")
+    if failures:
+        report["threshold_failures"] = failures
+        report_path.write_text(json.dumps(report, indent=2), encoding="utf-8")
+        print("\nEVALUATION GATE FAILED: " + "; ".join(failures))
     return report
 
 
@@ -179,5 +201,21 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--no-judge", action="store_true", help="skip LLM-as-judge faithfulness scoring")
     parser.add_argument("--baseline", action="store_true", help="also judge a no-RAG baseline for fabrication")
+    parser.add_argument("--min-routing", type=float, help="fail when routing accuracy is below this percent")
+    parser.add_argument("--min-retrieval", type=float, help="fail when retrieval hit rate is below this percent")
+    parser.add_argument("--min-citations", type=float, help="fail when citation rate is below this percent")
+    parser.add_argument("--min-faithfulness", type=float, help="fail when judged faithfulness is below this percent")
     args = parser.parse_args()
-    run(use_judge=not args.no_judge, baseline=args.baseline)
+    thresholds = {
+        key: value
+        for key, value in {
+            "routing_accuracy_pct": args.min_routing,
+            "retrieval_hit_rate_pct": args.min_retrieval,
+            "citation_rate_pct": args.min_citations,
+            "faithfulness_pct": args.min_faithfulness,
+        }.items()
+        if value is not None
+    }
+    report = run(use_judge=not args.no_judge, baseline=args.baseline, thresholds=thresholds)
+    if report.get("threshold_failures"):
+        raise SystemExit(1)
