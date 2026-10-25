@@ -369,3 +369,14 @@ class TicketTriageTests(SimpleTestCase):
         self.assertEqual(result["recommended_priority"], "high")
         self.assertIn("blocking access", result["details"]["symptoms"])
         self.assertEqual(result["suggested_resolution"], "")
+
+    def test_empty_summary_stays_safe(self):
+        from .triage import triage_ticket
+
+        with patch("chat.triage.GROQ_API_KEY", None):
+            result = triage_ticket("   ")
+
+        self.assertEqual(result["category"], "other")
+        self.assertEqual(result["recommended_priority"], "normal")
+        self.assertEqual(result["confidence"], 0.0)
+        self.assertIn("manual review", result["reason"].lower())
