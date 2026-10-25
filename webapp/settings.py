@@ -25,9 +25,14 @@ load_dotenv(BASE_DIR / ".env")
 # Quick-start development settings - unsuitable for production
 # See https://docs.djangoproject.com/en/6.0/howto/deployment/checklist/
 
-# SECURITY WARNING: don't run with debug turned on in production!
-# Defaults to True for local dev; set DJANGO_DEBUG=0 in production (e.g. HF Spaces).
-DEBUG = os.environ.get("DJANGO_DEBUG", "1").strip().lower() in {"1", "true", "yes", "on"}
+# Default to production-safe settings so the project does not silently run with DEBUG enabled.
+# For local development, set `DJANGO_ENV=development` in `.env` or export it in the shell.
+ENVIRONMENT = os.environ.get("DJANGO_ENV", "production").strip().lower()
+DEBUG = os.environ.get("DJANGO_DEBUG")
+if DEBUG is None:
+    DEBUG = ENVIRONMENT == "development"
+else:
+    DEBUG = DEBUG.strip().lower() in {"1", "true", "yes", "on"}
 
 # A predictable development key is permitted only when DEBUG is enabled. Production must
 # explicitly supply a secret so a configuration mistake cannot expose session signing.

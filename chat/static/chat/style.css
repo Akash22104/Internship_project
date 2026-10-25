@@ -72,19 +72,17 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
-/* AI robot wallpaper — save your image as chat/static/chat/wallpaper.jpg.
-   Falls back to a plain navy gradient if the file is missing. */
+/* The live particle canvas provides the background; avoid a missing wallpaper asset that
+   would otherwise trigger 404s in the browser. */
 .auth-page {
   background:
     linear-gradient(rgba(7, 8, 26, 0.35), rgba(7, 8, 26, 0.45)),
-    url("wallpaper.jpg") center / cover no-repeat fixed,
     linear-gradient(160deg, #0a0c22, #141939);
 }
 
 [data-theme="dark"] body {
   background:
     linear-gradient(rgba(7, 8, 26, 0.72), rgba(7, 8, 26, 0.82)),
-    url("wallpaper.jpg") center / cover no-repeat fixed,
     #0c0d16;
 }
 
