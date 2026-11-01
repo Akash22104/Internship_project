@@ -4,7 +4,6 @@ import hashlib
 import json
 import logging
 import re
-import tempfile
 import time
 from pathlib import Path
 
@@ -139,8 +138,9 @@ def _face_capture(data_url):
         image_data = base64.b64decode(match.group(2), validate=True)
     except (binascii.Error, ValueError) as exc:
         raise ValueError("The camera image could not be read.") from exc
-    if len(image_data) > 5 * 1024 * 1024:
-        raise ValueError("The camera image must be smaller than 5 MB.")
+    # Base64 inflates by 4/3, so 1.5 MB of image stays under Django's 2.5 MB request limit.
+    if len(image_data) > 1536 * 1024:
+        raise ValueError("The camera image is too large. Please try again.")
     if match.group(1) == "jpeg" and not image_data.startswith(b"\xff\xd8\xff"):
         raise ValueError("The camera image is not a valid JPEG.")
     if match.group(1) == "png" and not image_data.startswith(b"\x89PNG\r\n\x1a\n"):
@@ -149,23 +149,41 @@ def _face_capture(data_url):
     return ContentFile(image_data, name=f"face.{extension}")
 
 
-def _face_is_valid(image_path):
-    from deepface import DeepFace
+def _check_face(image_data: bytes, suffix: str, user_id: int | None = None):
+    """Validate a Face ID enrollment capture. Returns ``(error_message, embedding)``."""
+    from . import face_auth
 
-    DeepFace.extract_faces(
-        img_path=image_path,
-        detector_backend="opencv",
-        enforce_detection=True,
-        align=True,
-    )
+    try:
+        embedding = face_auth.embed_bytes(image_data, suffix)
+    except face_auth.FaceError as exc:
+        return str(exc), None
+    except Exception:
+        logger.exception("Face enrollment failed")
+        return "Face ID is unavailable right now. Please try again shortly.", None
+    if face_auth.find_enrolled_duplicate(embedding, user_id=user_id):
+        # Face-only sign-in identifies people by face, so one face may unlock only one account.
+        return "This face is already enrolled for another account.", None
+    return None, embedding
+
+
+def _save_face(user, image_data: bytes, name: str, embedding: list[float]) -> None:
+    """Store (or replace) ``user``'s reference photo and cache its embedding."""
+    from . import face_auth
+
+    existing = FaceProfile.objects.filter(user=user).first()
+    if existing:
+        face_auth.forget_reference(existing)
+        existing.reference_image.delete(save=False)
+        existing.delete()
+    profile = FaceProfile.objects.create(user=user, reference_image=ContentFile(image_data, name=name))
+    face_auth.remember_reference(profile, embedding)
 
 
 @require_POST
 def face_login_view(request):
-    """Password + face sign-in. The face check is a second factor, never a replacement for
-    the password: a photo of an employee must not be enough to open their account."""
-    username = (request.POST.get("username") or "").strip()
-    password = request.POST.get("password") or ""
+    """Sign in with the face alone: the capture is matched against every enrolled face."""
+    from . import face_auth
+
     if limited := _rate_limit_response(request, "face-login", AUTH_RATE_LIMIT, AUTH_RATE_WINDOW_SECONDS):
         return limited
     try:
@@ -173,32 +191,16 @@ def face_login_view(request):
     except ValueError as exc:
         return JsonResponse({"error": str(exc)}, status=400)
 
-    user = authenticate(request, username=username, password=password)
-    if user is None or not hasattr(user, "face_profile"):
-        # One message for wrong password, unknown user, or no enrolled face, so the
-        # response does not reveal which accounts exist or have Face ID.
-        return JsonResponse({"error": "Face sign-in could not be verified."}, status=401)
+    try:
+        embedding = face_auth.embed_bytes(capture.read(), face_auth.suffix_for(capture))
+        user = face_auth.identify(embedding)
+    except face_auth.FaceError as exc:
+        return JsonResponse({"error": str(exc)}, status=401)
+    except Exception:
+        logger.exception("Face sign-in failed")
+        return JsonResponse({"error": "Face ID is unavailable right now. Please sign in with your password."}, status=503)
 
-    with tempfile.NamedTemporaryFile(suffix=".jpg") as probe:
-        probe.write(capture.read())
-        probe.flush()
-        try:
-            from deepface import DeepFace
-
-            result = DeepFace.verify(
-                img1_path=user.face_profile.reference_image.path,
-                img2_path=probe.name,
-                model_name="Facenet512",
-                detector_backend="opencv",
-                enforce_detection=True,
-                align=True,
-            )
-        except Exception:
-            return JsonResponse({"error": "No matching face was detected. Try again in good lighting."}, status=401)
-
-    if not result.get("verified"):
-        return JsonResponse({"error": "That face does not match this account."}, status=401)
-    auth_login(request, user)
+    auth_login(request, user, backend="django.contrib.auth.backends.ModelBackend")
     _audit(user, "face_login_succeeded")
     return JsonResponse({"ok": True, "redirect": "/"})
 
@@ -216,24 +218,69 @@ def signup_view(request):
     if request.method == "POST" and form.is_valid():
         try:
             capture = _face_capture(request.POST.get("face_image"))
-            image_data = capture.read()
-            with tempfile.NamedTemporaryFile(suffix=Path(capture.name).suffix) as enrollment:
-                enrollment.write(image_data)
-                enrollment.flush()
-                _face_is_valid(enrollment.name)
-        except Exception as exc:
+        except ValueError as exc:
             form.add_error(None, f"Face enrollment failed: {exc}")
         else:
-            user = form.save()
-            FaceProfile.objects.create(
-                user=user,
-                reference_image=ContentFile(image_data, name=capture.name),
-            )
-            auth_login(request, user)
-            _audit(user, "face_profile_enrolled")
-            return redirect("chat:index")
+            image_data = capture.read()
+            error, embedding = _check_face(image_data, Path(capture.name).suffix)
+            if error:
+                form.add_error(None, f"Face enrollment failed: {error}")
+            else:
+                with transaction.atomic():
+                    user = form.save()
+                    _save_face(user, image_data, capture.name, embedding)
+                auth_login(request, user)
+                _audit(user, "face_profile_enrolled")
+                return redirect("chat:index")
 
     return render(request, "chat/signup.html", {"form": form})
+
+
+@require_POST
+def face_enroll_view(request):
+    """Enroll Face ID from the login page: confirm the password, save the face, sign in."""
+    if limited := _rate_limit_response(request, "face-enroll", AUTH_RATE_LIMIT, AUTH_RATE_WINDOW_SECONDS):
+        return limited
+    user = authenticate(
+        request,
+        username=(request.POST.get("username") or "").strip(),
+        password=request.POST.get("password") or "",
+    )
+    if user is None:
+        return JsonResponse({"error": "Incorrect username or password."}, status=401)
+    try:
+        capture = _face_capture(request.POST.get("face_image"))
+    except ValueError as exc:
+        return JsonResponse({"error": str(exc)}, status=400)
+
+    image_data = capture.read()
+    error, embedding = _check_face(image_data, Path(capture.name).suffix, user_id=user.pk)
+    if error:
+        return JsonResponse({"error": error}, status=400)
+    _save_face(user, image_data, capture.name, embedding)
+    auth_login(request, user)
+    _audit(user, "face_profile_enrolled", source="login_page")
+    return JsonResponse({"ok": True, "redirect": "/"})
+
+
+@login_required
+def face_setup_view(request):
+    """Let a signed-in user enroll or replace their Face ID."""
+    error = None
+    if request.method == "POST":
+        try:
+            capture = _face_capture(request.POST.get("face_image"))
+        except ValueError as exc:
+            error = str(exc)
+        else:
+            image_data = capture.read()
+            error, embedding = _check_face(image_data, Path(capture.name).suffix, user_id=request.user.pk)
+            if not error:
+                _save_face(request.user, image_data, capture.name, embedding)
+                _audit(request.user, "face_profile_enrolled")
+                return redirect("chat:index")
+    has_profile = FaceProfile.objects.filter(user=request.user).exists()
+    return render(request, "chat/face_setup.html", {"error": error, "has_face_profile": has_profile})
 
 
 @require_POST
@@ -246,7 +293,10 @@ def logout_view(request):
 @require_POST
 def face_profile_delete(request):
     """Let a user revoke face-login enrollment and remove the stored reference image."""
+    from . import face_auth
+
     profile = get_object_or_404(FaceProfile, user=request.user)
+    face_auth.forget_reference(profile)
     profile.reference_image.delete(save=False)
     profile.delete()
     _audit(request.user, "face_profile_deleted")

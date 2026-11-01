@@ -386,50 +386,160 @@ JPEG_CAPTURE = "data:image/jpeg;base64," + __import__("base64").b64encode(b"\xff
 
 
 class FaceLoginTests(TestCase):
-    """Face ID is a second factor: the password must be correct before any face check runs."""
+    """Face-only sign-in: the capture alone identifies the account."""
 
     def setUp(self):
+        from . import face_auth
+        from .models import FaceProfile
+
+        from django.core.cache import cache
+
+        cache.clear()  # rate-limit counters must not leak between tests
         self.media_dir = tempfile.TemporaryDirectory()
         self.media = override_settings(MEDIA_ROOT=Path(self.media_dir.name))
         self.media.enable()
-        from .models import FaceProfile
-
-        self.user = User.objects.create_user(username="employee", password="strong-password")
-        FaceProfile.objects.create(user=self.user, reference_image=ContentFile(b"\xff\xd8\xff", name="face.jpg"))
+        face_auth._reference_cache.clear()
+        self.alice = User.objects.create_user(username="alice", password="strong-password")
+        self.bob = User.objects.create_user(username="bob", password="strong-password")
+        for user, vector in ((self.alice, [1.0, 0.0, 0.0]), (self.bob, [0.0, 1.0, 0.0])):
+            profile = FaceProfile.objects.create(user=user, reference_image=ContentFile(b"\xff\xd8\xff", name="face.jpg"))
+            face_auth.remember_reference(profile, vector)
 
     def tearDown(self):
+        from . import face_auth
+
+        face_auth._reference_cache.clear()
         self.media.disable()
         self.media_dir.cleanup()
 
-    def _post(self, password, verified=True):
-        deepface = ModuleType("deepface")
-        deepface.DeepFace = Mock()
-        deepface.DeepFace.verify.return_value = {"verified": verified}
-        with patch.dict(sys.modules, {"deepface": deepface}):
-            response = self.client.post(
-                "/accounts/face-login/",
-                {"username": "employee", "password": password, "face_image": JPEG_CAPTURE},
-            )
-        return response, deepface.DeepFace.verify
+    def _login(self, probe_embedding=None, error=None):
+        from . import face_auth
 
-    def test_face_alone_cannot_sign_in_without_the_password(self):
-        response, verify = self._post("wrong-password")
+        side_effect = face_auth.FaceError(error) if error else None
+        with patch("chat.face_auth.embed_bytes", return_value=probe_embedding, side_effect=side_effect):
+            return self.client.post("/accounts/face-login/", {"face_image": JPEG_CAPTURE})
 
-        self.assertEqual(response.status_code, 401)
-        verify.assert_not_called()
-        self.assertNotIn("_auth_user_id", self.client.session)
-
-    def test_password_and_matching_face_sign_in(self):
-        response, verify = self._post("strong-password")
+    def test_face_alone_signs_in_the_matching_account(self):
+        response = self._login([0.02, 1.0, 0.0])
 
         self.assertEqual(response.status_code, 200)
-        verify.assert_called_once()
-        self.assertEqual(int(self.client.session["_auth_user_id"]), self.user.pk)
+        self.assertEqual(int(self.client.session["_auth_user_id"]), self.bob.pk)
 
-    def test_correct_password_with_non_matching_face_is_rejected(self):
-        response, _ = self._post("strong-password", verified=False)
+    def test_unknown_face_is_rejected(self):
+        response = self._login([0.0, 0.0, 1.0])
 
         self.assertEqual(response.status_code, 401)
+        self.assertIn("doesn't match", response.json()["error"])
+        self.assertNotIn("_auth_user_id", self.client.session)
+
+    def test_face_close_to_two_accounts_is_rejected(self):
+        response = self._login([1.0, 1.0, 0.0])  # equally far from alice and bob
+
+        self.assertEqual(response.status_code, 401)
+        self.assertNotIn("_auth_user_id", self.client.session)
+
+    def test_inactive_account_cannot_sign_in_by_face(self):
+        self.bob.is_active = False
+        self.bob.save(update_fields=["is_active"])
+
+        response = self._login([0.0, 1.0, 0.0])
+
+        self.assertEqual(response.status_code, 401)
+
+    def test_capture_without_a_face_reports_the_reason(self):
+        response = self._login(error="No face was detected.")
+
+        self.assertEqual(response.status_code, 401)
+        self.assertEqual(response.json()["error"], "No face was detected.")
+
+    def test_existing_user_can_enroll_face_id(self):
+        carol = User.objects.create_user(username="carol", password="strong-password")
+        self.client.force_login(carol)
+        with patch("chat.face_auth.embed_bytes", return_value=[0.0, 0.0, 1.0]):
+            response = self.client.post("/accounts/face-setup/", {"face_image": JPEG_CAPTURE})
+
+        self.assertRedirects(response, "/", fetch_redirect_response=False)
+        self.assertTrue(hasattr(User.objects.get(pk=carol.pk), "face_profile"))
+
+        self.client.logout()
+        self.assertEqual(self._login([0.0, 0.0, 1.0]).status_code, 200)
+        self.assertEqual(int(self.client.session["_auth_user_id"]), carol.pk)
+
+    def test_face_already_on_another_account_cannot_be_enrolled(self):
+        carol = User.objects.create_user(username="carol", password="strong-password")
+        self.client.force_login(carol)
+        with patch("chat.face_auth.embed_bytes", return_value=[1.0, 0.01, 0.0]):  # alice's face
+            response = self.client.post("/accounts/face-setup/", {"face_image": JPEG_CAPTURE})
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "already enrolled for another account")
+        self.assertFalse(hasattr(User.objects.get(pk=carol.pk), "face_profile"))
+
+
+class FaceEnrollFromLoginPageTests(TestCase):
+    """The login page's Enroll Face ID tab: password once, then the face is saved."""
+
+    def setUp(self):
+        from django.core.cache import cache
+
+        from . import face_auth
+        from .models import FaceProfile
+
+        cache.clear()
+        face_auth._reference_cache.clear()
+        self.media_dir = tempfile.TemporaryDirectory()
+        self.media = override_settings(MEDIA_ROOT=Path(self.media_dir.name))
+        self.media.enable()
+        self.user = User.objects.create_user(username="akash", password="strong-password")
+        other = User.objects.create_user(username="lokesh", password="strong-password")
+        profile = FaceProfile.objects.create(user=other, reference_image=ContentFile(b"\xff\xd8\xff", name="face.jpg"))
+        face_auth.remember_reference(profile, [1.0, 0.0, 0.0])
+
+    def tearDown(self):
+        from . import face_auth
+
+        face_auth._reference_cache.clear()
+        self.media.disable()
+        self.media_dir.cleanup()
+
+    def _enroll(self, password, embedding):
+        with patch("chat.face_auth.embed_bytes", return_value=embedding) as embed:
+            response = self.client.post(
+                "/accounts/face-enroll/",
+                {"username": "akash", "password": password, "face_image": JPEG_CAPTURE},
+            )
+        return response, embed
+
+    def test_login_page_offers_enroll_tab(self):
+        response = self.client.get("/accounts/login/")
+
+        self.assertContains(response, 'data-auth-tab="enroll"')
+        self.assertContains(response, "/accounts/face-enroll/")
+
+    def test_wrong_password_enrolls_nothing(self):
+        response, embed = self._enroll("wrong-password", [0.0, 1.0, 0.0])
+
+        self.assertEqual(response.status_code, 401)
+        embed.assert_not_called()
+        self.assertFalse(hasattr(User.objects.get(pk=self.user.pk), "face_profile"))
+
+    def test_correct_password_enrolls_face_and_signs_in(self):
+        response, _ = self._enroll("strong-password", [0.0, 1.0, 0.0])
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(int(self.client.session["_auth_user_id"]), self.user.pk)
+        self.client.logout()
+
+        with patch("chat.face_auth.embed_bytes", return_value=[0.0, 1.0, 0.0]):
+            login = self.client.post("/accounts/face-login/", {"face_image": JPEG_CAPTURE})
+        self.assertEqual(login.status_code, 200)
+        self.assertEqual(int(self.client.session["_auth_user_id"]), self.user.pk)
+
+    def test_face_of_another_account_is_refused(self):
+        response, _ = self._enroll("strong-password", [1.0, 0.02, 0.0])  # lokesh's face
+
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("already enrolled", response.json()["error"])
         self.assertNotIn("_auth_user_id", self.client.session)
 
 

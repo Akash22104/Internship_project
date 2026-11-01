@@ -736,7 +736,7 @@ if (uploadBtn) {
 const removeFaceBtn = document.getElementById("remove-face-btn");
 if (removeFaceBtn) {
   removeFaceBtn.addEventListener("click", async () => {
-    if (!confirm("Remove your stored face profile? You will need your password to sign in afterward.")) return;
+    if (!confirm("Remove your stored face profile? You will need your password to sign in afterward, or set up Face ID again.")) return;
     const res = await fetch("/accounts/face-profile/delete/", {
       method: "POST",
       headers: { "X-CSRFToken": csrfToken },

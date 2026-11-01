@@ -1,0 +1,45 @@
+{% load static %}
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Enroll Face ID — Employee Assistant</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="{% static 'chat/style.css' %}?v=7">
+  <script>
+    document.documentElement.dataset.theme =
+      localStorage.getItem("theme") || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+  </script>
+</head>
+<body>
+  <canvas id="bg-canvas" aria-hidden="true"></canvas>
+  <div class="auth-page">
+    <div class="auth-card">
+      <div class="auth-brand">
+        <span class="brand-icon" aria-hidden="true">◆</span>
+        <h1>{% if has_face_profile %}Update{% else %}Enroll{% endif %} <span class="grad-text">Face ID</span></h1>
+        <p>After this, you can sign in as {{ request.user.username }} with only your face.</p>
+      </div>
+
+      <form method="post" class="auth-form" data-camera>
+        {% csrf_token %}
+        {% if error %}<p class="form-error">{{ error }}</p>{% endif %}
+        <div class="camera-box">
+          <video data-camera-video autoplay playsinline muted></video>
+          <canvas data-camera-canvas hidden></canvas>
+          <p data-camera-status>Look straight at the camera in good lighting. Only you should be in view.</p>
+        </div>
+        <input type="hidden" name="face_image">
+        <button type="button" class="auth-submit" data-camera-start>Enable camera</button>
+        <button type="button" class="auth-submit" data-camera-capture disabled>Capture face</button>
+        <button type="submit" class="auth-submit">Save Face ID</button>
+        <p class="auth-switch"><a href="{% url 'chat:index' %}">Back to the assistant</a></p>
+      </form>
+    </div>
+  </div>
+  <script src="{% static 'chat/bg.js' %}?v=6"></script>
+  <script src="{% static 'chat/auth.js' %}?v=5"></script>
+</body>
+</html>

@@ -7,7 +7,7 @@
   <title>Create account — Employee Assistant</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="{% static 'chat/style.css' %}?v=6">
+  <link rel="stylesheet" href="{% static 'chat/style.css' %}?v=7">
   <script>
     document.documentElement.dataset.theme =
       localStorage.getItem("theme") || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
@@ -23,7 +23,7 @@
         <p>Create an account with Face ID</p>
       </div>
 
-      <form method="post" class="auth-form">
+      <form method="post" class="auth-form" data-camera>
         {% csrf_token %}
         {% if form.non_field_errors %}<p class="form-error">{{ form.non_field_errors.0 }}</p>{% endif %}
         {% for field in form %}
@@ -39,19 +39,19 @@
           <input type="password" name="password2" autocomplete="new-password" required>
         </label>
         <div class="camera-box">
-          <video id="face-video" autoplay playsinline muted></video>
-          <canvas id="face-canvas" hidden></canvas>
-          <p id="camera-status">Add a clear, front-facing photo for Face ID.</p>
+          <video data-camera-video autoplay playsinline muted></video>
+          <canvas data-camera-canvas hidden></canvas>
+          <p data-camera-status>Add a clear, front-facing photo for Face ID.</p>
         </div>
-        <input type="hidden" name="face_image" id="face-image">
-        <button type="button" class="auth-submit" id="start-camera">Enable camera</button>
-        <button type="button" class="auth-submit" id="capture-face" disabled>Capture face</button>
+        <input type="hidden" name="face_image">
+        <button type="button" class="auth-submit" data-camera-start>Enable camera</button>
+        <button type="button" class="auth-submit" data-camera-capture disabled>Capture face</button>
         <button type="submit" class="auth-submit">Create account</button>
         <p class="auth-switch">Already have an account? <a href="{% url 'chat:login' %}">Sign in</a></p>
       </form>
     </div>
   </div>
   <script src="{% static 'chat/bg.js' %}?v=6"></script>
-  <script src="{% static 'chat/auth.js' %}?v=1"></script>
+  <script src="{% static 'chat/auth.js' %}?v=5"></script>
 </body>
 </html>

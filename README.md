@@ -80,8 +80,13 @@ Grant operational access explicitly in Django Admin:
 ## Login and staff access
 
 All users sign in at http://127.0.0.1:8000/accounts/login/. Staff users use the same login page;
-there is no separate staff login. The **Face ID** tab asks for the password as well as a camera
-capture: the face check is a second factor and never replaces the password.
+there is no separate staff login. The **Face ID** tab signs in with the face alone: the camera
+capture is compared with every enrolled face, and the closest account is signed in only when it is
+within the match threshold and clearly closer than any other account. New users enroll at signup;
+existing users enroll from the ☺ button in the sidebar (`/accounts/face-setup/`). One face can be
+enrolled on only one account. There is no liveness check, so a good photo of an enrolled person can
+pass; keep password sign-in for sensitive deployments. The first Face ID request downloads the
+Facenet512 weights (~95 MB) into `~/.deepface/weights`.
 
 Create the first administrator locally:
 

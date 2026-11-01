@@ -1059,7 +1059,8 @@ main#chat-log {
   gap: 0.85rem;
 }
 
-.auth-form.hidden { display: none; }
+.auth-form.hidden,
+.form-error.hidden { display: none; }
 
 .field { position: relative; }
 

@@ -7,7 +7,7 @@
   <title>Sign in — Employee Assistant</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="{% static 'chat/style.css' %}?v=6">
+  <link rel="stylesheet" href="{% static 'chat/style.css' %}?v=7">
   <script>
     document.documentElement.dataset.theme =
       localStorage.getItem("theme") || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
@@ -20,12 +20,13 @@
       <div class="auth-brand">
         <span class="brand-icon" aria-hidden="true">◆</span>
         <h1>Employee <span class="grad-text">Assistant</span></h1>
-        <p>Sign in with your password, or add Face ID as a second check</p>
+        <p>Sign in with your password or Face ID</p>
       </div>
 
       <div class="auth-tabs" role="tablist">
         <button type="button" class="auth-tab active" data-auth-tab="password">Password</button>
         <button type="button" class="auth-tab" data-auth-tab="face">Face ID</button>
+        <button type="button" class="auth-tab" data-auth-tab="enroll">Enroll Face ID</button>
         <span class="auth-tab-glider" aria-hidden="true"></span>
       </div>
 
@@ -43,9 +44,24 @@
         <p class="auth-help">Staff users sign in here too. Staff tools appear after an administrator enables <strong>Staff status</strong> for the account in <a href="/admin/">Django Admin</a>.</p>
       </form>
 
-      <form class="auth-form hidden" data-auth-panel="face" id="face-login-form">
+      <form class="auth-form hidden" data-auth-panel="face" id="face-login-form" data-camera data-face-ajax="{% url 'chat:face_login' %}">
         {% csrf_token %}
         <input type="hidden" name="face_image" id="face-image">
+        <div class="camera-box">
+          <video data-camera-video autoplay playsinline muted></video>
+          <canvas data-camera-canvas hidden></canvas>
+          <p data-camera-status>Camera access is required for Face ID.</p>
+        </div>
+        <button type="button" class="auth-submit" data-camera-start>Enable camera</button>
+        <button type="submit" class="auth-submit" data-camera-submit disabled>Sign in with Face ID</button>
+        <p class="form-error hidden" data-camera-error></p>
+        <p class="auth-switch">No Face ID yet? <button type="button" class="text-button" data-auth-tab="enroll">Enroll Face ID</button></p>
+      </form>
+
+      <form class="auth-form hidden" data-auth-panel="enroll" id="face-enroll-form" data-camera data-face-ajax="{% url 'chat:face_enroll' %}">
+        {% csrf_token %}
+        <input type="hidden" name="face_image">
+        <p class="auth-help">Confirm your account once, then capture your face. Afterwards you can sign in with only your face.</p>
         <label>Username
           <input type="text" name="username" autocomplete="username" required>
         </label>
@@ -53,18 +69,18 @@
           <input type="password" name="password" autocomplete="current-password" required>
         </label>
         <div class="camera-box">
-          <video id="face-video" autoplay playsinline muted></video>
-          <canvas id="face-canvas" hidden></canvas>
-          <p id="camera-status">Camera access is required for Face ID.</p>
+          <video data-camera-video autoplay playsinline muted></video>
+          <canvas data-camera-canvas hidden></canvas>
+          <p data-camera-status>Look straight at the camera. Only you should be in view.</p>
         </div>
-        <button type="button" class="auth-submit" id="start-camera">Enable camera</button>
-        <button type="submit" class="auth-submit" id="face-submit" disabled>Sign in with Face ID</button>
-        <p class="form-error hidden" id="face-error"></p>
-        <p class="auth-switch">Prefer a password? <button type="button" class="text-button" data-auth-tab="password">Use password</button></p>
+        <button type="button" class="auth-submit" data-camera-start>Enable camera</button>
+        <button type="submit" class="auth-submit" data-camera-submit data-busy-label="Saving your Face ID…" disabled>Enroll and sign in</button>
+        <p class="form-error hidden" data-camera-error></p>
+        <p class="auth-switch">Already enrolled? <button type="button" class="text-button" data-auth-tab="face">Sign in with Face ID</button></p>
       </form>
     </div>
   </div>
   <script src="{% static 'chat/bg.js' %}?v=6"></script>
-  <script src="{% static 'chat/auth.js' %}?v=2"></script>
+  <script src="{% static 'chat/auth.js' %}?v=5"></script>
 </body>
 </html>
