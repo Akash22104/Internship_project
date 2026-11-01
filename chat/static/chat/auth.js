@@ -59,6 +59,7 @@ document.getElementById("face-login-form")?.addEventListener("submit", async (ev
   }
   const body = new URLSearchParams({
     username: event.currentTarget.elements.username.value,
+    password: event.currentTarget.elements.password.value,
     face_image: faceImage?.value || captureFrame(),
   });
   const response = await fetch("/accounts/face-login/", {

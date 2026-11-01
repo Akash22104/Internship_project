@@ -8,6 +8,8 @@ import time
 
 def main() -> int:
     subprocess.run([sys.executable, "manage.py", "migrate", "--noinput"], check=True)
+    # Creates the shared rate-limit cache table when REDIS_URL is not configured (no-op otherwise).
+    subprocess.run([sys.executable, "manage.py", "createcachetable"], check=True)
     worker = subprocess.Popen([sys.executable, "manage.py", "process_knowledge_jobs"])
     web = subprocess.Popen(
         [

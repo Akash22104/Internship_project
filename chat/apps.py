@@ -29,6 +29,33 @@ class ChatConfig(AppConfig):
         if "runserver" in sys.argv and os.environ.get("RUN_MAIN") != "true":
             return
         threading.Thread(target=_warm_up, daemon=True).start()
+        if "runserver" in sys.argv and _in_process_worker_enabled():
+            threading.Thread(target=_run_knowledge_worker, name="knowledge-worker", daemon=True).start()
+
+
+def _in_process_worker_enabled() -> bool:
+    """Dev convenience: `runserver` processes the ingestion queue itself, so uploads don't sit
+    queued forever. Production (Gunicorn) runs `process_knowledge_jobs` as its own process.
+    Set KNOWLEDGE_WORKER_IN_PROCESS=0 if you prefer to run the worker command separately."""
+    return os.environ.get("KNOWLEDGE_WORKER_IN_PROCESS", "1").strip().lower() not in {"0", "false", "no", "off"}
+
+
+def _run_knowledge_worker(poll_seconds: float = 2.0):
+    import time
+
+    from django.db import close_old_connections
+
+    from chat.knowledge_jobs import process_next_job
+
+    print("[knowledge-worker] processing ingestion jobs inside runserver", flush=True)
+    while True:
+        try:
+            close_old_connections()
+            if process_next_job() is None:
+                time.sleep(poll_seconds)
+        except Exception as exc:  # keep polling; a single bad job is already marked failed
+            print(f"[knowledge-worker] error: {exc}", flush=True)
+            time.sleep(poll_seconds)
 
 
 def _warm_up():

@@ -2,12 +2,13 @@ import base64
 import binascii
 import hashlib
 import json
+import logging
 import re
 import tempfile
 import time
 from pathlib import Path
 
-from django.contrib.auth import get_user_model
+from django.contrib.auth import authenticate, get_user_model
 from django.core.files.base import ContentFile
 from django.contrib.auth import login as auth_login
 from django.contrib.auth import logout as auth_logout
@@ -27,6 +28,7 @@ from config import (
     DATA_DIR,
     GROQ_API_KEY,
     MAX_EXTRACTED_TEXT_CHARS,
+    MAX_QUESTION_CHARS,
     SIGNUP_RATE_LIMIT,
     SIGNUP_RATE_WINDOW_SECONDS,
     VECTOR_DOMAINS,
@@ -46,6 +48,7 @@ from .models import (
 from .rate_limit import is_limited
 
 User = get_user_model()
+logger = logging.getLogger(__name__)
 
 HISTORY_TURNS = 6  # how many prior Q/A turns feed the follow-up condenser
 
@@ -101,6 +104,7 @@ def index(request):
         "chat/index.html",
         {
             "groq_key_missing": not GROQ_API_KEY,
+            "max_question_chars": MAX_QUESTION_CHARS,
             "conversations": conversations,
             "can_manage_kb": request.user.has_perm("chat.manage_knowledge_base"),
             "can_view_analytics": request.user.has_perm("chat.view_organization_analytics"),
@@ -158,7 +162,10 @@ def _face_is_valid(image_path):
 
 @require_POST
 def face_login_view(request):
+    """Password + face sign-in. The face check is a second factor, never a replacement for
+    the password: a photo of an employee must not be enough to open their account."""
     username = (request.POST.get("username") or "").strip()
+    password = request.POST.get("password") or ""
     if limited := _rate_limit_response(request, "face-login", AUTH_RATE_LIMIT, AUTH_RATE_WINDOW_SECONDS):
         return limited
     try:
@@ -166,8 +173,10 @@ def face_login_view(request):
     except ValueError as exc:
         return JsonResponse({"error": str(exc)}, status=400)
 
-    user = User.objects.filter(username=username).first()
-    if not user or not hasattr(user, "face_profile"):
+    user = authenticate(request, username=username, password=password)
+    if user is None or not hasattr(user, "face_profile"):
+        # One message for wrong password, unknown user, or no enrolled face, so the
+        # response does not reveal which accounts exist or have Face ID.
         return JsonResponse({"error": "Face sign-in could not be verified."}, status=401)
 
     with tempfile.NamedTemporaryFile(suffix=".jpg") as probe:
@@ -805,6 +814,10 @@ def kb_delete(request):
     file_path.unlink(missing_ok=True)
     KnowledgeDocument.objects.filter(domain=domain, source=source).delete()
 
+    from ingestion import kb_version
+
+    kb_version.bump(domain)  # other web workers reload their indexes on their next question
+
     from agents import semantic_cache
     from agents.orchestrator import AGENT_REGISTRY
 
@@ -847,6 +860,11 @@ def ask_view(request):
     question = (payload.get("question") or "").strip()
     if not question:
         return JsonResponse({"error": "Question must not be empty."}, status=400)
+    if len(question) > MAX_QUESTION_CHARS:
+        return JsonResponse(
+            {"error": f"Questions are limited to {MAX_QUESTION_CHARS} characters. Please shorten it."},
+            status=400,
+        )
 
     conversation = None
     if payload.get("conversation_id"):
@@ -888,8 +906,13 @@ def ask_view(request):
                     yield json.dumps({"type": "done", "final_answer": final_answer}) + "\n"
                     continue
                 yield json.dumps(event) + "\n"
-        except Exception as exc:  # surface the error to the client instead of a dropped connection
-            yield json.dumps({"type": "error", "error": str(exc)}) + "\n"
+        except Exception:
+            # Log the details server-side; provider and internal errors can contain hostnames,
+            # request IDs, or configuration hints that should not reach the browser.
+            logger.exception("Assistant answer failed for user %s", user.pk)
+            yield json.dumps(
+                {"type": "error", "error": "The assistant could not answer right now. Please try again shortly."}
+            ) + "\n"
             return
 
         assistant_msg = Message.objects.create(

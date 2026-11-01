@@ -59,6 +59,9 @@ SEMANTIC_CACHE_TTL_SECONDS = int(os.environ.get("SEMANTIC_CACHE_TTL_SECONDS", "3
 MAX_UPLOAD_BYTES = int(os.environ.get("MAX_UPLOAD_BYTES", str(10 * 1024 * 1024)))
 MAX_EXTRACTED_TEXT_CHARS = int(os.environ.get("MAX_EXTRACTED_TEXT_CHARS", "1000000"))
 
+# Longest question accepted by /ask/. Each question feeds two model calls, so this bounds cost.
+MAX_QUESTION_CHARS = int(os.environ.get("MAX_QUESTION_CHARS", "4000"))
+
 # Per-process development defaults. Configure Django with a shared cache in production so
 # limits are enforced consistently across Gunicorn workers and application instances.
 ASK_RATE_LIMIT = int(os.environ.get("ASK_RATE_LIMIT", "20"))

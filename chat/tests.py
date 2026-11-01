@@ -380,3 +380,186 @@ class TicketTriageTests(SimpleTestCase):
         self.assertEqual(result["recommended_priority"], "normal")
         self.assertEqual(result["confidence"], 0.0)
         self.assertIn("manual review", result["reason"].lower())
+
+
+JPEG_CAPTURE = "data:image/jpeg;base64," + __import__("base64").b64encode(b"\xff\xd8\xff" + b"0" * 64).decode()
+
+
+class FaceLoginTests(TestCase):
+    """Face ID is a second factor: the password must be correct before any face check runs."""
+
+    def setUp(self):
+        self.media_dir = tempfile.TemporaryDirectory()
+        self.media = override_settings(MEDIA_ROOT=Path(self.media_dir.name))
+        self.media.enable()
+        from .models import FaceProfile
+
+        self.user = User.objects.create_user(username="employee", password="strong-password")
+        FaceProfile.objects.create(user=self.user, reference_image=ContentFile(b"\xff\xd8\xff", name="face.jpg"))
+
+    def tearDown(self):
+        self.media.disable()
+        self.media_dir.cleanup()
+
+    def _post(self, password, verified=True):
+        deepface = ModuleType("deepface")
+        deepface.DeepFace = Mock()
+        deepface.DeepFace.verify.return_value = {"verified": verified}
+        with patch.dict(sys.modules, {"deepface": deepface}):
+            response = self.client.post(
+                "/accounts/face-login/",
+                {"username": "employee", "password": password, "face_image": JPEG_CAPTURE},
+            )
+        return response, deepface.DeepFace.verify
+
+    def test_face_alone_cannot_sign_in_without_the_password(self):
+        response, verify = self._post("wrong-password")
+
+        self.assertEqual(response.status_code, 401)
+        verify.assert_not_called()
+        self.assertNotIn("_auth_user_id", self.client.session)
+
+    def test_password_and_matching_face_sign_in(self):
+        response, verify = self._post("strong-password")
+
+        self.assertEqual(response.status_code, 200)
+        verify.assert_called_once()
+        self.assertEqual(int(self.client.session["_auth_user_id"]), self.user.pk)
+
+    def test_correct_password_with_non_matching_face_is_rejected(self):
+        response, _ = self._post("strong-password", verified=False)
+
+        self.assertEqual(response.status_code, 401)
+        self.assertNotIn("_auth_user_id", self.client.session)
+
+
+class AskEndpointHardeningTests(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user(username="employee", password="strong-password")
+        self.client.force_login(self.user)
+
+    def _ask(self, question, ask_stream):
+        orchestrator = ModuleType("agents.orchestrator")
+        orchestrator.ask_stream = ask_stream
+        with patch("chat.views.GROQ_API_KEY", "test-key"), patch.dict(sys.modules, {"agents.orchestrator": orchestrator}):
+            response = self.client.post("/ask/", data=json.dumps({"question": question}), content_type="application/json")
+            body = b"".join(response.streaming_content) if response.streaming else response.content
+        return response, body
+
+    def test_overlong_question_is_rejected_before_any_model_call(self):
+        from config import MAX_QUESTION_CHARS
+
+        ask_stream = Mock()
+        response, _ = self._ask("x" * (MAX_QUESTION_CHARS + 1), ask_stream)
+
+        self.assertEqual(response.status_code, 400)
+        ask_stream.assert_not_called()
+
+    def test_stream_error_details_stay_on_the_server(self):
+        def failing_stream(*args, **kwargs):
+            raise RuntimeError("upstream 500 from api.groq.internal key=sk-secret")
+            yield  # pragma: no cover - makes this a generator
+
+        with self.assertLogs("chat.views", level="ERROR") as logs:
+            _, body = self._ask("Hello", failing_stream)
+
+        event = json.loads(body.splitlines()[-1])
+        self.assertEqual(event["type"], "error")
+        self.assertNotIn("sk-secret", event["error"])
+        self.assertNotIn("groq", event["error"].lower())
+        self.assertIn("sk-secret", "\n".join(logs.output))
+
+
+class KnowledgeVersionTests(SimpleTestCase):
+    """Writes in one process must reach the indexes and answer cache of every other process."""
+
+    def setUp(self):
+        self.chroma_dir = tempfile.TemporaryDirectory()
+        self.patch_dir = patch("ingestion.kb_version.CHROMA_DIR", Path(self.chroma_dir.name))
+        self.patch_dir.start()
+        semantic_cache.clear()
+
+    def tearDown(self):
+        semantic_cache.clear()
+        self.patch_dir.stop()
+        self.chroma_dir.cleanup()
+
+    def test_retriever_reloads_indexes_after_another_process_writes(self):
+        from agents.rag_base import HybridRetriever
+        from ingestion import kb_version
+
+        filler = ["printer toner order", "holiday calendar", "badge access request"]
+        contents = [["old vpn guide", *filler]]
+
+        def factory():
+            store = Mock()
+            texts = list(contents[-1])
+            store.get.return_value = {"documents": texts, "metadatas": [{"source": "vpn.md"}] * len(texts)}
+            store.similarity_search.return_value = []
+            return store
+
+        with patch("agents.rag_base.load_parents", return_value={}), patch(
+            "agents.rag_base.SharedSystemClient.clear_system_cache"
+        ) as clear_chroma_cache:
+            retriever = HybridRetriever("it_helpdesk", fetch_k=4, vectordb_factory=factory)
+            self.assertEqual([d.page_content for d in retriever.invoke("guide")[0]], ["old vpn guide"])
+
+            # Simulate the ingestion worker (a different process) replacing the document.
+            contents.append(["new vpn runbook", *filler])
+            kb_version.bump("it_helpdesk")
+
+            docs, _ = retriever.invoke("guide runbook")
+
+        self.assertEqual([d.page_content for d in docs], ["new vpn runbook"])
+        clear_chroma_cache.assert_called_once()
+
+    def test_retriever_does_not_reload_when_nothing_changed(self):
+        from agents.rag_base import HybridRetriever
+
+        factory = Mock(return_value=Mock(get=Mock(return_value={"documents": [], "metadatas": []}),
+                                         similarity_search=Mock(return_value=[])))
+        with patch("agents.rag_base.load_parents", return_value={}):
+            retriever = HybridRetriever("it_helpdesk", fetch_k=4, vectordb_factory=factory)
+            retriever.invoke("vpn")
+            retriever.invoke("vpn")
+
+        factory.assert_called_once()
+
+    def test_cached_answers_expire_when_any_knowledge_base_changes(self):
+        from ingestion import kb_version
+
+        semantic_cache.store([1.0, 0.0], "Leave policy", ["hr_policy"], "Answer", [], scope="user:1")
+        self.assertIsNotNone(semantic_cache.lookup([1.0, 0.0], scope="user:1"))
+
+        kb_version.bump("hr_policy")
+
+        self.assertIsNone(semantic_cache.lookup([1.0, 0.0], scope="user:1"))
+
+    def test_answer_built_before_a_change_is_not_cached_as_current(self):
+        from ingestion import kb_version
+
+        before = kb_version.snapshot()
+        kb_version.bump("tech_docs")  # a document changed while the answer was being generated
+        semantic_cache.store([1.0, 0.0], "Deploy steps", ["tech_docs"], "Old answer", [], scope="user:1", kb_snapshot=before)
+
+        self.assertIsNone(semantic_cache.lookup([1.0, 0.0], scope="user:1"))
+
+
+class KnowledgeJobClaimTests(TestCase):
+    def test_job_claimed_by_another_worker_is_not_processed_twice(self):
+        from chat import knowledge_jobs
+
+        user = User.objects.create_user(username="staff", password="strong-password")
+        job = KnowledgeIngestionJob.objects.create(
+            domain="it_helpdesk", source_name="a.md", source_type="manual", created_by=user
+        )
+        real_update = knowledge_jobs.KnowledgeIngestionJob.objects.filter
+
+        # Another worker claims the job between our read and our conditional update.
+        def racing_filter(*args, **kwargs):
+            if kwargs.get("pk") == job.pk and kwargs.get("status") == "queued":
+                KnowledgeIngestionJob.objects.filter(pk=job.pk).update(status="processing")
+            return real_update(*args, **kwargs)
+
+        with patch.object(knowledge_jobs.KnowledgeIngestionJob.objects, "filter", side_effect=racing_filter):
+            self.assertIsNone(knowledge_jobs.process_next_job())

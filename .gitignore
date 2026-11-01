@@ -8,3 +8,7 @@ db.sqlite3
 media/
 tests/eval_report.json
 tests/feedback_eval_cases.jsonl
+
+# Logs and Office lock files
+*.log
+~$*

@@ -19,3 +19,4 @@ docx2txt==0.8
 deepface==0.0.93
 tf-keras==2.21.0
 psycopg[binary]>=3.2,<4
+redis==5.2.1

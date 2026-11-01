@@ -134,6 +134,7 @@
           <textarea
             id="question-input"
             rows="1"
+            maxlength="{{ max_question_chars }}"
             placeholder="Ask anything — policies, IT, docs, projects, people..."
             {% if groq_key_missing %}disabled{% endif %}
             required></textarea>

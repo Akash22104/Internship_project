@@ -6,6 +6,7 @@ Run with: `python -m ingestion.build_vectorstores`
 from langchain_chroma import Chroma
 
 from config import CHROMA_DIR, VECTOR_DOMAINS, get_embeddings
+from ingestion import kb_version
 from ingestion.chunking import chunk_documents, save_parents
 from ingestion.loaders import DOMAIN_LOADERS
 
@@ -28,6 +29,7 @@ def build_domain_store(domain: str, embeddings) -> None:
         collection_name=domain,
     )
     save_parents(domain, parents)
+    kb_version.bump(domain)
     print(f"[{domain}] indexed {len(docs)} docs -> {len(parents)} parents / {len(children)} children -> {persist_dir}")
 
 

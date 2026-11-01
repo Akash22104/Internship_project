@@ -1,4 +1,8 @@
-"""User-scoped, expiring in-memory semantic answer cache."""
+"""User-scoped, expiring in-memory semantic answer cache.
+
+Entries are tagged with the knowledge-base version snapshot they were answered from, so a
+document upload or delete in ANY process invalidates this process's cached answers too.
+"""
 
 import math
 import threading
@@ -10,6 +14,7 @@ from config import (
     SEMANTIC_CACHE_TTL_SECONDS,
     get_embeddings,
 )
+from ingestion import kb_version
 
 _lock = threading.Lock()
 _entries: list[dict] = []
@@ -37,9 +42,12 @@ def lookup(vector: list[float], scope: str) -> dict | None:
     """
     best, best_score = None, 0.0
     now = time.time()
+    current_kb = kb_version.snapshot()
     with _lock:
         _entries[:] = [
-            entry for entry in _entries if now - entry["cached_at"] < SEMANTIC_CACHE_TTL_SECONDS
+            entry
+            for entry in _entries
+            if now - entry["cached_at"] < SEMANTIC_CACHE_TTL_SECONDS and entry["kb_snapshot"] == current_kb
         ]
         for entry in _entries:
             if entry["scope"] != scope:
@@ -59,7 +67,12 @@ def store(
     answer: str,
     chunks: list[dict],
     scope: str,
+    kb_snapshot: tuple[str, ...] | None = None,
 ) -> None:
+    """Cache an answer. Pass the ``kb_version.snapshot()`` taken BEFORE retrieval so an
+    answer built from a knowledge base that changed mid-request is never served later."""
+    if kb_snapshot is None:
+        kb_snapshot = kb_version.snapshot()
     with _lock:
         _entries.append(
             {
@@ -69,6 +82,7 @@ def store(
                 "answer": answer,
                 "chunks": chunks,
                 "scope": scope,
+                "kb_snapshot": kb_snapshot,
                 "cached_at": time.time(),
             }
         )

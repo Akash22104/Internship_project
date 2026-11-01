@@ -42,8 +42,14 @@ supervisor, then answers with cited sources.
 Use managed PostgreSQL by setting `DATABASE_URL` to a `postgresql://...` URL. Without it,
 the app uses local SQLite for development only. Mount durable storage and set `CHROMA_DIR`,
 `DATA_DIR`, and `DJANGO_MEDIA_ROOT` so vector data, staff-uploaded knowledge, and face-profile
-files survive container restarts. Configure Django with a shared cache such as Redis in
-production; the built-in local-memory cache cannot enforce rate limits across multiple workers.
+files survive container restarts. Set `REDIS_URL` (for example `redis://localhost:6379/0`) so rate
+limits are shared across workers and instances. Without it, production falls back to a database
+cache table created by `python manage.py createcachetable`, which the Docker entrypoint runs.
+Local development uses an in-memory cache.
+
+Several processes may share `CHROMA_DIR`. Every upload, deletion, or rebuild writes a new
+`kb_version` stamp beside the domain's vector store. Each process checks the stamp before searching
+and reloads its indexes and cached answers when it changes, so all workers see the same documents.
 
 Grant operational access explicitly in Django Admin:
 
@@ -74,7 +80,8 @@ Grant operational access explicitly in Django Admin:
 ## Login and staff access
 
 All users sign in at http://127.0.0.1:8000/accounts/login/. Staff users use the same login page;
-there is no separate staff login.
+there is no separate staff login. The **Face ID** tab asks for the password as well as a camera
+capture: the face check is a second factor and never replaces the password.
 
 Create the first administrator locally:
 
@@ -100,8 +107,9 @@ stores.
   `python manage.py process_knowledge_jobs` alongside the web server. Add `--once` for a one-shot
   worker; queued, processing, completed, and failed jobs are visible in Django Admin. Persist
   `MEDIA_ROOT` in deployments because queued source files are held there until processed. The
-  Docker entrypoint supervises the worker and web server together; local deployments should run
-  both processes.
+  Docker entrypoint supervises the worker and web server together. `manage.py runserver` runs the
+  worker in a background thread for local development; set `KNOWLEDGE_WORKER_IN_PROCESS=0` to run
+  the worker command separately instead.
 - Negative answer feedback enters a review queue in Django Admin. Reviewers assign an issue category
   and a de-identified reference note, then approve selected reviewed examples for export with
   `python manage.py export_feedback_eval`. Exported examples are for human-curated evaluation, not

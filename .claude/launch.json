@@ -3,9 +3,9 @@
   "configurations": [
     {
       "name": "employee-assistant",
-      "runtimeExecutable": "venv/Scripts/python.exe",
-      "runtimeArgs": ["-m", "streamlit", "run", "app.py", "--server.headless", "true", "--server.port", "8501"],
-      "port": 8501
+      "runtimeExecutable": "python3",
+      "runtimeArgs": ["manage.py", "runserver", "127.0.0.1:8000"],
+      "port": 8000
     }
   ]
 }

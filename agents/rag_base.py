@@ -15,8 +15,10 @@ Retrieval pipeline (per question):
 """
 
 import math
+import threading
 from dataclasses import dataclass, field
 
+from chromadb.api.client import SharedSystemClient
 from langchain_chroma import Chroma
 from langchain_core.documents import Document
 
@@ -32,6 +34,7 @@ from config import (
     get_llm,
     get_reranker,
 )
+from ingestion import kb_version
 from ingestion.chunking import load_parents
 
 GENERIC_SYSTEM_PROMPT = """You are a helpful general assistant.
@@ -78,43 +81,69 @@ class HybridRetriever:
     """Vector + BM25 keyword retrieval fused with reciprocal-rank fusion.
 
     Equivalent to LangChain's EnsembleRetriever(BM25Retriever, vector retriever), but the
-    BM25 index is refreshable so live document uploads become keyword-searchable
-    immediately (call .refresh() after adding documents to the collection).
+    indexes are refreshable so knowledge-base changes made by any process become visible.
+    Each search first compares the domain's version stamp (see ingestion.kb_version) with
+    the one loaded and rebuilds the Chroma handle, BM25 index, and parent store if it moved.
     """
 
-    def __init__(self, vectordb: Chroma, fetch_k: int, domain: str):
-        self.vectordb = vectordb
-        self.fetch_k = fetch_k
+    def __init__(self, domain: str, fetch_k: int, vectordb_factory=None):
         self.domain = domain
-        self.parents: dict = {}
-        self._bm25 = None
-        self._docs: list[Document] = []
+        self.fetch_k = fetch_k
+        self._vectordb_factory = vectordb_factory or (lambda: _open_vectordb(domain))
+        self._lock = threading.Lock()
+        self._loaded_version: str | None = None
+        # (vectordb, parents, docs, bm25) replaced as one object so concurrent searches
+        # never mix pieces from two different index versions.
+        self._index = None
         self.refresh()
 
+    @property
+    def vectordb(self):
+        return self._index[0]
+
+    @property
+    def parents(self) -> dict:
+        return self._index[1]
+
     def refresh(self) -> None:
-        """(Re)build the in-memory BM25 index and reload the parent-chunk store."""
-        self.parents = load_parents(self.domain)
-        data = self.vectordb.get()
-        texts = data.get("documents") or []
-        metas = data.get("metadatas") or []
-        self._docs = [Document(page_content=t, metadata=m or {}) for t, m in zip(texts, metas)]
-        if self._docs:
-            from rank_bm25 import BM25Okapi
+        """Reopen the vector store and rebuild the BM25 index and parent-chunk store."""
+        with self._lock:
+            version = kb_version.read(self.domain)
+            if self._index is not None:
+                # Chroma caches one in-memory index per directory per process, so a fresh
+                # client alone would still serve vectors as they were when first opened.
+                SharedSystemClient.clear_system_cache()
+            vectordb = self._vectordb_factory()
+            parents = load_parents(self.domain)
+            data = vectordb.get()
+            texts = data.get("documents") or []
+            metas = data.get("metadatas") or []
+            docs = [Document(page_content=t, metadata=m or {}) for t, m in zip(texts, metas)]
+            bm25 = None
+            if docs:
+                from rank_bm25 import BM25Okapi
 
-            self._bm25 = BM25Okapi([d.page_content.lower().split() for d in self._docs])
-        else:
-            self._bm25 = None
+                bm25 = BM25Okapi([d.page_content.lower().split() for d in docs])
+            self._index = (vectordb, parents, docs, bm25)
+            self._loaded_version = version
 
-    def _bm25_search(self, question: str) -> list[Document]:
-        if self._bm25 is None:
+    def refresh_if_stale(self) -> None:
+        if kb_version.read(self.domain) != self._loaded_version:
+            self.refresh()
+
+    def _bm25_search(self, question: str, docs: list[Document], bm25) -> list[Document]:
+        if bm25 is None:
             return []
-        scores = self._bm25.get_scores(question.lower().split())
+        scores = bm25.get_scores(question.lower().split())
         order = sorted(range(len(scores)), key=lambda i: scores[i], reverse=True)
-        return [self._docs[i] for i in order[: self.fetch_k] if scores[i] > 0]
+        return [docs[i] for i in order[: self.fetch_k] if scores[i] > 0]
 
-    def invoke(self, question: str) -> list[Document]:
-        vector_docs = self.vectordb.similarity_search(question, k=self.fetch_k)
-        bm25_docs = self._bm25_search(question)
+    def invoke(self, question: str) -> tuple[list[Document], dict]:
+        """Return (fused candidate children, parent store from the same index version)."""
+        self.refresh_if_stale()
+        vectordb, parents, docs, bm25 = self._index
+        vector_docs = vectordb.similarity_search(question, k=self.fetch_k)
+        bm25_docs = self._bm25_search(question, docs, bm25)
 
         # Reciprocal-rank fusion across the two ranked lists.
         fused: dict[tuple, list] = {}
@@ -125,7 +154,7 @@ class HybridRetriever:
                 entry[0] += 1.0 / (RRF_K + rank + 1)
 
         ranked = sorted(fused.values(), key=lambda entry: entry[0], reverse=True)
-        return [doc for _, doc in ranked[: self.fetch_k]]
+        return [doc for _, doc in ranked[: self.fetch_k]], parents
 
 
 def _rerank_and_gate(question: str, docs: list[Document]) -> list[tuple[Document, float | None]]:
@@ -196,23 +225,26 @@ def _expand_to_context(scored: list[tuple[Document, float | None]], parents: dic
     return units
 
 
-def make_rag_agent(domain: str, description: str):
-    vectordb = Chroma(
+def _open_vectordb(domain: str) -> Chroma:
+    return Chroma(
         collection_name=domain,
         embedding_function=get_embeddings(),
         persist_directory=str(CHROMA_DIR / domain),
     )
-    retriever = HybridRetriever(vectordb, fetch_k=RETRIEVAL_FETCH_K, domain=domain)
+
+
+def make_rag_agent(domain: str, description: str):
+    retriever = HybridRetriever(domain, fetch_k=RETRIEVAL_FETCH_K)
     llm = get_llm(AGENT_MODEL)
 
     def _prepare(question: str) -> tuple[str, list[str], list[dict]]:
         """Hybrid retrieve -> rerank -> gate -> expand; returns (prompt, sources, chunks)."""
-        candidates = retriever.invoke(question)
+        candidates, parents = retriever.invoke(question)
         scored = _rerank_and_gate(question, candidates)
         if not scored:
             return "", [], []
 
-        chunks = _expand_to_context(scored, retriever.parents)
+        chunks = _expand_to_context(scored, parents)
         context = "\n\n".join(f"[source: {c['source']}]\n{c['text']}" for c in chunks)
         prompt = SYSTEM_PROMPT.format(description=description, context=context)
         sources = sorted({c["source"] for c in chunks})

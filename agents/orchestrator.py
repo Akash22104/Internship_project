@@ -25,6 +25,7 @@ from agents import (
     tech_docs_agent,
 )
 from agents.rag_base import AgentResult
+from ingestion import kb_version
 
 AGENT_REGISTRY = {
     "hr_policy": (hr_policy_agent.answer, "HR, leave, travel, reimbursement, and compliance policy"),
@@ -257,6 +258,7 @@ def ask_stream(question: str, history: list[Turn] | None = None, *, cache_scope:
 
     # Semantic cache: near-duplicate questions answered instantly.
     cache_vector = None
+    kb_snapshot = kb_version.snapshot()  # taken before retrieval; see semantic_cache.store
     if USE_SEMANTIC_CACHE:
         try:
             cache_vector = semantic_cache.embed(state["standalone_question"])
@@ -322,6 +324,7 @@ def ask_stream(question: str, history: list[Turn] | None = None, *, cache_scope:
             final_answer,
             retrieved_chunks,
             scope=cache_scope,
+            kb_snapshot=kb_snapshot,
         )
 
     yield {"type": "chunks", "chunks": retrieved_chunks}

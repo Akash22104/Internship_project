@@ -37,19 +37,25 @@ def _record_document(job: KnowledgeIngestionJob, content: bytes) -> KnowledgeDoc
 
 def process_next_job() -> int | None:
     """Process one queued job. Returns its id, or None when the queue is empty."""
-    with transaction.atomic():
-        job = (
-            KnowledgeIngestionJob.objects.select_for_update(skip_locked=True)
-            .filter(status="queued")
-            .order_by("created_at")
-            .first()
-        )
-        if job is None:
-            return None
-        job.status = "processing"
-        job.started_at = timezone.now()
-        job.error = ""
-        job.save(update_fields=["status", "started_at", "error"])
+    # Claim with a conditional UPDATE so two workers can never take the same job. Row locks
+    # alone are not enough: SQLite ignores select_for_update().
+    while True:
+        with transaction.atomic():
+            job = (
+                KnowledgeIngestionJob.objects.select_for_update(skip_locked=True)
+                .filter(status="queued")
+                .order_by("created_at")
+                .first()
+            )
+            if job is None:
+                return None
+            started_at = timezone.now()
+            claimed = KnowledgeIngestionJob.objects.filter(pk=job.pk, status="queued").update(
+                status="processing", started_at=started_at, error=""
+            )
+        if claimed:
+            job.status, job.started_at, job.error = "processing", started_at, ""
+            break
 
     try:
         from agents import semantic_cache

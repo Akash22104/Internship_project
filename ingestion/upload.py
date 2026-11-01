@@ -7,6 +7,7 @@ from langchain_chroma import Chroma
 from langchain_core.documents import Document
 
 from config import CHROMA_DIR, MAX_EXTRACTED_TEXT_CHARS, MAX_UPLOAD_BYTES, get_embeddings
+from ingestion import kb_version
 from ingestion.chunking import chunk_documents, load_parents, save_parents
 
 SUPPORTED_EXTENSIONS = {".pdf", ".docx", ".md", ".txt"}
@@ -88,4 +89,5 @@ def index_file(domain: str, path: Path, source_name: str | None = None) -> int:
     stale_ids = list(set(old_ids) - set(new_ids))
     if stale_ids:
         vectordb.delete(ids=stale_ids)
+    kb_version.bump(domain)  # tell every other process to reload this domain's indexes
     return len(children)

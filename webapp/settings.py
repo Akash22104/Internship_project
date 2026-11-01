@@ -140,6 +140,25 @@ def _database_config() -> dict:
 DATABASES = {"default": _database_config()}
 
 
+def _cache_config() -> dict:
+    """Pick a cache every worker shares, so rate limits hold across processes.
+
+    - REDIS_URL set: Redis (recommended for production and multiple instances).
+    - Production without Redis: the database cache, shared by all workers using the same
+      database. Run `python manage.py createcachetable` once (the Docker entrypoint does).
+    - Development: per-process local memory, which is fine for a single runserver.
+    """
+    redis_url = os.environ.get("REDIS_URL")
+    if redis_url:
+        return {"default": {"BACKEND": "django.core.cache.backends.redis.RedisCache", "LOCATION": redis_url}}
+    if not DEBUG:
+        return {"default": {"BACKEND": "django.core.cache.backends.db.DatabaseCache", "LOCATION": "django_cache"}}
+    return {"default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"}}
+
+
+CACHES = _cache_config()
+
+
 # Password validation
 # https://docs.djangoproject.com/en/6.0/ref/settings/#auth-password-validators
 
