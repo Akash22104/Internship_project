@@ -72,7 +72,7 @@ if not DEBUG:
 
 INSTALLED_APPS = [
     'django.contrib.admin',
-    'django.contrib.auth',
+    'chat.apps.PeopleAuthConfig',  # django.contrib.auth with a friendlier admin name
     'django.contrib.contenttypes',
     'django.contrib.sessions',
     'django.contrib.messages',
@@ -96,7 +96,7 @@ ROOT_URLCONF = 'webapp.urls'
 TEMPLATES = [
     {
         'BACKEND': 'django.template.backends.django.DjangoTemplates',
-        'DIRS': [],
+        'DIRS': [BASE_DIR / 'templates'],  # project overrides, e.g. the simplified admin
         'APP_DIRS': True,
         'OPTIONS': {
             'context_processors': [

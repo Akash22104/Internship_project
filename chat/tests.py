@@ -42,7 +42,7 @@ class AuthenticationTests(TestCase):
 
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, 'id="face-image"')
-        self.assertContains(response, "Staff status")
+        self.assertContains(response, "What this person can do")
 
     def test_face_login_rejects_invalid_capture(self):
         response = self.client.post(
@@ -655,6 +655,20 @@ class KnowledgeVersionTests(SimpleTestCase):
         self.assertIsNone(semantic_cache.lookup([1.0, 0.0], scope="user:1"))
 
 
+class UploadValidationTests(SimpleTestCase):
+    def test_real_docx_signature_is_accepted(self):
+        from ingestion.upload import validate_upload
+
+        upload = SimpleUploadedFile("policy.docx", b"PK\x03\x04" + b"\x00" * 64)
+        validate_upload(upload, ".docx")  # must not raise
+
+    def test_non_zip_file_named_docx_is_rejected(self):
+        from ingestion.upload import validate_upload
+
+        with self.assertRaises(ValueError):
+            validate_upload(SimpleUploadedFile("policy.docx", b"plain text pretending"), ".docx")
+
+
 class KnowledgeJobClaimTests(TestCase):
     def test_job_claimed_by_another_worker_is_not_processed_twice(self):
         from chat import knowledge_jobs
@@ -673,3 +687,83 @@ class KnowledgeJobClaimTests(TestCase):
 
         with patch.object(knowledge_jobs.KnowledgeIngestionJob.objects, "filter", side_effect=racing_filter):
             self.assertIsNone(knowledge_jobs.process_next_job())
+
+
+class SimpleAdminTests(TestCase):
+    def setUp(self):
+        self.admin_user = User.objects.create_superuser("lokesh", "lokesh@company.internal", "strong-password")
+        self.employee = User.objects.create_user("akash", password="strong-password")
+
+    def test_home_shows_task_cards_and_attention_counts(self):
+        Ticket.objects.create(user=self.employee, summary="VPN is down")
+        self.client.force_login(self.admin_user)
+
+        response = self.client.get("/admin/")
+
+        self.assertContains(response, "Needs your attention")
+        self.assertContains(response, "Open support tickets")
+        self.assertContains(response, "Policy documents")
+        self.assertContains(response, "+ Add a person")
+        self.assertNotContains(response, "Recent actions")
+
+    def test_limited_staff_sees_only_their_sections(self):
+        staff = User.objects.create_user("support", password="strong-password", is_staff=True)
+        staff.user_permissions.add(Permission.objects.get(content_type__app_label="chat", codename="view_ticket"))
+        self.client.force_login(staff)
+
+        response = self.client.get("/admin/")
+
+        self.assertContains(response, "Support tickets")
+        self.assertNotContains(response, "People and access")
+        self.assertNotContains(response, "Policy documents")
+
+    def test_access_checkboxes_grant_and_remove_permissions(self):
+        self.client.force_login(self.admin_user)
+        url = f"/admin/auth/user/{self.employee.pk}/change/"
+        form = {
+            "username": "akash", "first_name": "", "last_name": "", "email": "",
+            "is_active": "on", "can_upload_policies": "on",
+            "last_login_0": "", "last_login_1": "", "date_joined_0": "2026-11-01", "date_joined_1": "10:00:00",
+        }
+
+        response = self.client.post(url, form)
+        self.assertEqual(response.status_code, 302, getattr(response, "context", None) and response.context["adminform"].form.errors)
+        self.employee = User.objects.get(pk=self.employee.pk)  # drop the permission cache
+        self.assertTrue(self.employee.has_perm("chat.manage_knowledge_base"))
+        self.assertFalse(self.employee.has_perm("chat.view_organization_analytics"))
+
+        form.pop("can_upload_policies")
+        self.client.post(url, form)
+        self.assertFalse(User.objects.get(pk=self.employee.pk).has_perm("chat.manage_knowledge_base"))
+
+    def test_approve_button_applies_change_but_not_for_the_requester(self):
+        ticket = Ticket.objects.create(user=self.employee, summary="VPN is down", priority="normal")
+        own = SupportAction.objects.create(ticket=ticket, action_type="priority", proposed_value="urgent",
+                                           rationale="mine", requested_by=self.admin_user)
+        other = SupportAction.objects.create(ticket=ticket, action_type="priority", proposed_value="high",
+                                             rationale="triage", requested_by=self.employee)
+        self.client.force_login(self.admin_user)
+
+        listing = self.client.get("/admin/chat/supportaction/")
+        self.assertContains(listing, "Waiting for someone else")
+        self.assertContains(listing, f"/admin/chat/supportaction/{other.pk}/decide/approve/")
+
+        self.client.post(f"/admin/chat/supportaction/{own.pk}/decide/approve/")
+        self.client.post(f"/admin/chat/supportaction/{other.pk}/decide/approve/")
+
+        own.refresh_from_db()
+        other.refresh_from_db()
+        ticket.refresh_from_db()
+        self.assertEqual(own.status, "pending")
+        self.assertEqual(other.status, "approved")
+        self.assertEqual(ticket.priority, "high")
+
+    def test_decide_requires_post(self):
+        ticket = Ticket.objects.create(user=self.employee, summary="x")
+        action = SupportAction.objects.create(ticket=ticket, action_type="status", proposed_value="closed",
+                                              rationale="r", requested_by=self.employee)
+        self.client.force_login(self.admin_user)
+
+        self.assertEqual(self.client.get(f"/admin/chat/supportaction/{action.pk}/decide/approve/").status_code, 405)
+        action.refresh_from_db()
+        self.assertEqual(action.status, "pending")

@@ -29,7 +29,7 @@ def validate_upload(upload, suffix: str) -> None:
         raise ValueError("The uploaded file is empty.")
     if suffix == ".pdf" and not header.startswith(b"%PDF-"):
         raise ValueError("The file does not appear to be a valid PDF.")
-    if suffix == ".docx" and not header.startswith(b"PK\\x03\\x04"):
+    if suffix == ".docx" and not header.startswith(b"PK\x03\x04"):
         raise ValueError("The file does not appear to be a valid DOCX file.")
     if suffix in {".md", ".txt"} and b"\x00" in header:
         raise ValueError("Text uploads must not contain binary data.")

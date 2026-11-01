@@ -3,6 +3,7 @@ import sys
 import threading
 
 from django.apps import AppConfig
+from django.contrib.auth.apps import AuthConfig
 
 # Commands that shouldn't trigger the model warm-up.
 _SKIP_COMMANDS = {
@@ -19,7 +20,9 @@ _SKIP_COMMANDS = {
 
 
 class ChatConfig(AppConfig):
+    default = True  # apps.py also defines PeopleAuthConfig; this is the config for 'chat'
     name = 'chat'
+    verbose_name = 'Employee Assistant'
 
     def ready(self):
         if any(cmd in sys.argv for cmd in _SKIP_COMMANDS):
@@ -71,3 +74,9 @@ def _warm_up():
         print("[warmup] models and retrieval indexes ready", flush=True)
     except Exception as exc:  # never take the server down over a warm-up failure
         print(f"[warmup] skipped: {exc}", flush=True)
+
+
+class PeopleAuthConfig(AuthConfig):
+    """Django's auth app under a plain name, so the admin says "People and access"."""
+
+    verbose_name = "People and access"

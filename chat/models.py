@@ -11,6 +11,8 @@ class Conversation(models.Model):
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
+        verbose_name = "chat conversation"
+        verbose_name_plural = "chat conversations"
         ordering = ["-updated_at"]
         permissions = [
             ("view_organization_analytics", "Can view organization-wide analytics"),
@@ -24,6 +26,10 @@ class FaceProfile(models.Model):
     user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="face_profile")
     reference_image = models.FileField(upload_to="face_profiles/")
     created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = "Face ID profile"
+        verbose_name_plural = "Face ID profiles"
 
     def __str__(self):
         return f"Face profile for {self.user.username}"
@@ -63,6 +69,8 @@ class Ticket(models.Model):
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
+        verbose_name = "support ticket"
+        verbose_name_plural = "support tickets"
         ordering = ["-created_at"]
         permissions = [
             ("manage_tickets", "Can manage support tickets"),
@@ -109,6 +117,8 @@ class Message(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
+        verbose_name = "chat message"
+        verbose_name_plural = "chat messages"
         ordering = ["created_at"]
         permissions = [
             ("manage_knowledge_base", "Can manage the knowledge base"),
@@ -138,6 +148,8 @@ class KnowledgeDocument(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
+        verbose_name = "policy document"
+        verbose_name_plural = "policy documents"
         constraints = [models.UniqueConstraint(fields=["domain", "source"], name="unique_knowledge_source")]
         ordering = ["domain", "source"]
 
@@ -149,6 +161,8 @@ class TicketComment(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
+        verbose_name = "ticket comment"
+        verbose_name_plural = "ticket comments"
         ordering = ["created_at"]
 
 
@@ -161,6 +175,8 @@ class AuditEvent(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
+        verbose_name = "activity log entry"
+        verbose_name_plural = "activity log"
         ordering = ["-created_at"]
 
 
@@ -188,6 +204,8 @@ class KnowledgeIngestionJob(models.Model):
     finished_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
+        verbose_name = "document upload"
+        verbose_name_plural = "document uploads"
         ordering = ["created_at"]
 
     def __str__(self):
@@ -213,6 +231,8 @@ class SupportAction(models.Model):
     reviewed_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
+        verbose_name = "approval request"
+        verbose_name_plural = "approval requests"
         ordering = ["-created_at"]
 
     def __str__(self):

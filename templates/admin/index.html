@@ -1,0 +1,54 @@
+{% extends "admin/base_site.html" %}
+{% load admin_home %}
+
+{% block bodyclass %}{{ block.super }} simple-home{% endblock %}
+{% block breadcrumbs %}{% endblock %}
+{% block nav-sidebar %}{% endblock %}
+{% block content_title %}{% endblock %}
+
+{% block content %}
+{% admin_home request.user as home %}
+<div class="home">
+  <header class="home-intro">
+    <h1>Hello, {{ request.user.get_short_name|default:request.user.username }}</h1>
+    <p>What would you like to do? Pick a card below to get started.</p>
+  </header>
+
+  {% if home.attention %}
+  <section class="home-section">
+    <h2>Needs your attention</h2>
+    <div class="attention-row">
+      {% for item in home.attention %}
+      <a class="attention{% if item.count %} has-items{% endif %}" href="{{ item.url }}">
+        <span class="attention-count">{{ item.count }}</span>
+        <span class="attention-label">{{ item.label }}</span>
+        <span class="attention-hint">{% if item.count %}Review now →{% else %}All clear ✓{% endif %}</span>
+      </a>
+      {% endfor %}
+    </div>
+  </section>
+  {% endif %}
+
+  {% for section in home.sections %}
+  <section class="home-section">
+    <h2>{{ section.title }}</h2>
+    <div class="card-grid{% if section.compact %} compact{% endif %}">
+      {% for card in section.cards %}
+      <div class="task-card">
+        <h3><a href="{{ card.url }}">{{ card.name }}</a></h3>
+        <p>{{ card.description }}</p>
+        <div class="card-actions">
+          <a class="card-button" href="{{ card.url }}">Open</a>
+          {% if card.add_url %}<a class="card-button secondary" href="{{ card.add_url }}">+ {{ card.add_label }}</a>{% endif %}
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+  </section>
+  {% empty %}
+  <p class="home-empty">Your account can sign in here but has not been given access to any section yet. Ask an administrator.</p>
+  {% endfor %}
+</div>
+{% endblock %}
+
+{% block sidebar %}{% endblock %}
