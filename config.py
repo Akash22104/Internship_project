@@ -48,6 +48,16 @@ RETRIEVAL_FETCH_K = 12  # candidates reranked per question; lower = faster CPU r
 USE_RERANKER = True  # set False for fastest responses (skips cross-encoder + gating)
 RERANKER_MODEL = "cross-encoder/ms-marco-MiniLM-L-6-v2"
 RELEVANCE_THRESHOLD = 0.30  # min sigmoid(cross-encoder score); chunks below are dropped
+# When no chunk clears RELEVANCE_THRESHOLD, still send this many top-ranked chunks to the grounded
+# prompt, which refuses claims the context doesn't support. The cross-encoder scores casual
+# phrasing ("someone nicked my laptop") near 0 even when its top hit is correct, so a hard gate
+# discarded right answers (see tests.ablation). 0 restores the hard gate.
+GATE_FALLBACK_K = int(os.environ.get("GATE_FALLBACK_K", "2"))
+
+# Show the router each domain's document titles and section headings, read from the knowledge
+# base, so newly uploaded topics (e.g. a BYOD policy under IT) are routed to the agent that holds
+# them. Static descriptions alone sent such questions elsewhere. "0" restores static routing.
+ROUTER_KB_TOPICS = os.environ.get("ROUTER_KB_TOPICS", "1") != "0"
 
 # Semantic answer cache: near-duplicate questions are answered instantly from memory.
 USE_SEMANTIC_CACHE = True

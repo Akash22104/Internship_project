@@ -126,8 +126,18 @@ stores.
 - In Django Admin, filter **Messages** by pending feedback, assign a review category and a
   de-identified reference note, then approve curated examples for export. The **Support actions**
   list exposes pending priority/status proposals for independent review.
-- `python -m tests.evaluation` measures routing, expected-specialist retrieval hits, citations, and
-  LLM-judged faithfulness. Optional thresholds fail the evaluation command when a metric regresses.
+- `python -m tests.evaluation` runs the 101 labelled questions in `tests/golden_set.py` and measures
+  routing (with a confusion matrix), source recall/MRR against labelled source files, key-fact
+  accuracy, abstention on questions no document answers, citations, LLM-judged faithfulness,
+  latency, and token usage. Each result gets a failure type for error analysis. Add `--baseline`
+  to compare against answers without retrieval. Optional thresholds fail the command when a
+  metric regresses.
+- `python -m tests.ablation` compares retrievers (vector, BM25, hybrid, with and without the
+  reranker), context expansion, and relevance-gate thresholds on the same labels. It runs locally
+  with no model-provider calls.
+- `python -m tests.judge_agreement export` writes a blind labelling sheet from the latest
+  evaluation; after filling in human labels, `score` reports agreement and Cohen's kappa with the
+  LLM judge.
   A manual GitHub Actions workflow runs the paid model-backed evaluation when repository variable
   `ENABLE_RAG_EVAL=true` and secret `GROQ_API_KEY` are configured. Django CI checks migrations and
   runs application tests on Python 3.11 and 3.12, matching local development and the Docker image.
@@ -164,7 +174,8 @@ Voyage (1024-dim) vectors aren't interchangeable in the same store.
 - Specialist agents answer company-specific questions from retrieved company context with source
   citations; when retrieval finds no relevant context, they offer clearly labeled general guidance
   without presenting it as company policy
-- `ingestion/` — document loaders + Chroma vector store builder
+- `ingestion/` — document loaders + Chroma vector store builder. Rebuilds include staff uploads
+  from `data/<domain>/uploads/`.
 - `data/` — mock source documents per domain
 - `tests/eval_questions.py` — manual spot-check: runs representative questions through the
   orchestrator and prints routing + answers for visual review (`python -m tests.eval_questions`)

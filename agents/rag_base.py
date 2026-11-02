@@ -7,7 +7,10 @@ Retrieval pipeline (per question):
 2. Reranking — a local cross-encoder scores every (question, child) pair and keeps the
    top RETRIEVAL_K. Much more precise than raw embedding distance.
 3. Relevance gating — children scoring below RELEVANCE_THRESHOLD are dropped. If none
-   survive, the agent returns the grounded refusal instead of guessing.
+   survive, the top GATE_FALLBACK_K children are still sent (with their low scores) to the
+   grounded prompt, which states that company information was not found when the context
+   doesn't support an answer. Reranker scores alone cannot separate casually phrased
+   answerable questions from unanswerable ones, so the LLM reading the text decides.
 4. Parent/window expansion — each surviving child hit is expanded before reaching the
    LLM: small parents are sent whole (parent-child retrieval); large parents contribute
    a sentence window of ±WINDOW_CHARS around the hit. Overlapping windows in the same
@@ -25,6 +28,7 @@ from langchain_core.documents import Document
 from config import (
     AGENT_MODEL,
     CHROMA_DIR,
+    GATE_FALLBACK_K,
     PARENT_FULL_THRESHOLD,
     RELEVANCE_THRESHOLD,
     RETRIEVAL_FETCH_K,
@@ -160,8 +164,9 @@ class HybridRetriever:
 def _rerank_and_gate(question: str, docs: list[Document]) -> list[tuple[Document, float | None]]:
     """Cross-encoder rerank to the top RETRIEVAL_K, dropping chunks below RELEVANCE_THRESHOLD.
 
-    Returns [(doc, relevance 0..1), ...]. If no reranker is available, falls back to the
-    fused hybrid order with no gating (scores are None).
+    Returns [(doc, relevance 0..1), ...]. When nothing clears the threshold, the top
+    GATE_FALLBACK_K candidates are returned with their (low) scores. If no reranker is
+    available, falls back to the fused hybrid order with no gating (scores are None).
     """
     reranker = get_reranker()
     if reranker is None or not docs:
@@ -170,7 +175,8 @@ def _rerank_and_gate(question: str, docs: list[Document]) -> list[tuple[Document
     raw_scores = reranker.predict([(question, doc.page_content) for doc in docs])
     probs = [1.0 / (1.0 + math.exp(-float(s))) for s in raw_scores]
     ranked = sorted(zip(docs, probs), key=lambda pair: pair[1], reverse=True)
-    return [(doc, prob) for doc, prob in ranked[:RETRIEVAL_K] if prob >= RELEVANCE_THRESHOLD]
+    kept = [(doc, prob) for doc, prob in ranked[:RETRIEVAL_K] if prob >= RELEVANCE_THRESHOLD]
+    return kept or ranked[:GATE_FALLBACK_K]
 
 
 def _expand_to_context(scored: list[tuple[Document, float | None]], parents: dict) -> list[dict]:
@@ -273,4 +279,5 @@ def make_rag_agent(domain: str, description: str):
 
     answer.stream = stream
     answer.refresh = retriever.refresh  # rebuild BM25 after live uploads
+    answer.retrieve = lambda question: _prepare(question)[2]  # context only, no LLM call (evaluation)
     return answer

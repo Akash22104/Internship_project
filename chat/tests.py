@@ -669,6 +669,73 @@ class UploadValidationTests(SimpleTestCase):
             validate_upload(SimpleUploadedFile("policy.docx", b"plain text pretending"), ".docx")
 
 
+class RebuildLoaderTests(SimpleTestCase):
+    def test_rebuild_loader_includes_staff_uploads(self):
+        from ingestion import loaders
+
+        with tempfile.TemporaryDirectory() as data_dir:
+            domain_dir = Path(data_dir) / "hr_policy"
+            (domain_dir / "uploads").mkdir(parents=True)
+            (domain_dir / "leave_policy.md").write_text("# Leave\nTwelve casual leaves.", encoding="utf-8")
+            (domain_dir / "uploads" / "remote_work_policy.txt").write_text("Three office days.", encoding="utf-8")
+            (domain_dir / "uploads" / ".ingest-partial.txt").write_text("half-written", encoding="utf-8")
+            (domain_dir / "uploads" / "notes.csv").write_text("a,b", encoding="utf-8")
+
+            with patch.object(loaders, "DATA_DIR", Path(data_dir)):
+                sources = [doc.metadata["source"] for doc in loaders.load_hr_policy()]
+
+        self.assertEqual(sources, ["leave_policy.md", "remote_work_policy.txt"])
+
+
+class RelevanceGateTests(SimpleTestCase):
+    def _gate(self, raw_scores, fallback_k):
+        from langchain_core.documents import Document
+
+        from agents import rag_base
+
+        docs = [Document(page_content=f"chunk {i}") for i in range(len(raw_scores))]
+        reranker = Mock()
+        reranker.predict.return_value = raw_scores
+        with patch.object(rag_base, "get_reranker", return_value=reranker), patch.object(
+            rag_base, "GATE_FALLBACK_K", fallback_k
+        ):
+            return [(doc.page_content, round(prob, 3)) for doc, prob in rag_base._rerank_and_gate("q", docs)]
+
+    def test_confident_chunks_pass_without_fallback(self):
+        kept = self._gate([4.0, -6.0, 3.0], fallback_k=2)
+        self.assertEqual([text for text, _ in kept], ["chunk 0", "chunk 2"])
+
+    def test_low_scores_fall_back_to_top_candidates_with_their_scores(self):
+        kept = self._gate([-5.0, -3.0, -7.0], fallback_k=2)
+        self.assertEqual([text for text, _ in kept], ["chunk 1", "chunk 0"])
+        self.assertTrue(all(prob < 0.3 for _, prob in kept))
+
+    def test_fallback_zero_restores_hard_gate(self):
+        self.assertEqual(self._gate([-5.0, -3.0], fallback_k=0), [])
+
+
+class RouterTopicsTests(SimpleTestCase):
+    def test_topics_list_document_titles_and_headings_and_refresh_on_new_version(self):
+        from ingestion import kb_topics
+
+        parents = {
+            "a": {"source": "hardware_and_byod_policy.md", "text": "# Hardware\n## Laptop Refresh\ntext\n## BYOD"},
+            "b": {"source": "hardware_and_byod_policy.md", "text": "## BYOD\nmore"},
+            "c": {"source": "remote_work_policy.docx", "text": "Plain text without headings."},
+        }
+        kb_topics._cache.clear()
+        with patch.object(kb_topics, "load_parents", return_value=parents) as load, patch.object(
+            kb_topics.kb_version, "read", return_value="v1"
+        ) as read:
+            first = kb_topics.domain_topics("it_helpdesk")
+            kb_topics.domain_topics("it_helpdesk")
+            read.return_value = "v2"
+            kb_topics.domain_topics("it_helpdesk")
+
+        self.assertEqual(first, "hardware and byod policy (Laptop Refresh; BYOD) | remote work policy")
+        self.assertEqual(load.call_count, 2)  # cached until the knowledge-base version changes
+
+
 class KnowledgeJobClaimTests(TestCase):
     def test_job_claimed_by_another_worker_is_not_processed_twice(self):
         from chat import knowledge_jobs

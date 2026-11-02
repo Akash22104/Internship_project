@@ -1,0 +1,1942 @@
+{
+  "questions": {
+    "retrieval": 83,
+    "context": 82,
+    "answerable_gate": 83,
+    "unanswerable_gate": 8
+  },
+  "retrievers": [
+    {
+      "config": "vector",
+      "recall@1": 91.8,
+      "recall@2": 94.1,
+      "recall@4": 97.6,
+      "recall@8": 98.8,
+      "mrr@4": 0.939,
+      "latency_ms": 6.4
+    },
+    {
+      "config": "bm25",
+      "recall@1": 68.2,
+      "recall@2": 80.0,
+      "recall@4": 92.9,
+      "recall@8": 98.8,
+      "mrr@4": 0.779,
+      "latency_ms": 0.1
+    },
+    {
+      "config": "hybrid",
+      "recall@1": 88.2,
+      "recall@2": 94.1,
+      "recall@4": 97.6,
+      "recall@8": 100.0,
+      "mrr@4": 0.923,
+      "latency_ms": 5.4
+    },
+    {
+      "config": "vector+rerank",
+      "recall@1": 95.3,
+      "recall@2": 100.0,
+      "recall@4": 100.0,
+      "recall@8": 100.0,
+      "mrr@4": 0.976,
+      "latency_ms": 27.1
+    },
+    {
+      "config": "hybrid+rerank",
+      "recall@1": 95.3,
+      "recall@2": 100.0,
+      "recall@4": 100.0,
+      "recall@8": 100.0,
+      "mrr@4": 0.976,
+      "latency_ms": 25.2
+    }
+  ],
+  "context": [
+    {
+      "context": "child chunk only, hard gate",
+      "facts_in_context_pct": 84.1,
+      "mean_chars": 388
+    },
+    {
+      "context": "parent/window expansion, hard gate",
+      "facts_in_context_pct": 85.4,
+      "mean_chars": 1129
+    },
+    {
+      "context": "parent/window expansion, soft gate (top 2 fallback)",
+      "facts_in_context_pct": 96.3,
+      "mean_chars": 1360
+    },
+    {
+      "context": "parent/window expansion, no gate",
+      "facts_in_context_pct": 98.8,
+      "mean_chars": 2580
+    }
+  ],
+  "relevance_gate": [
+    {
+      "threshold": 0.05,
+      "answerable_kept_pct": 90.4,
+      "unanswerable_rejected_pct": 75.0,
+      "production": false
+    },
+    {
+      "threshold": 0.1,
+      "answerable_kept_pct": 89.2,
+      "unanswerable_rejected_pct": 75.0,
+      "production": false
+    },
+    {
+      "threshold": 0.2,
+      "answerable_kept_pct": 86.7,
+      "unanswerable_rejected_pct": 75.0,
+      "production": false
+    },
+    {
+      "threshold": 0.3,
+      "answerable_kept_pct": 86.7,
+      "unanswerable_rejected_pct": 75.0,
+      "production": true
+    },
+    {
+      "threshold": 0.4,
+      "answerable_kept_pct": 83.1,
+      "unanswerable_rejected_pct": 75.0,
+      "production": false
+    },
+    {
+      "threshold": 0.5,
+      "answerable_kept_pct": 78.3,
+      "unanswerable_rejected_pct": 75.0,
+      "production": false
+    },
+    {
+      "threshold": 0.6,
+      "answerable_kept_pct": 78.3,
+      "unanswerable_rejected_pct": 75.0,
+      "production": false
+    },
+    {
+      "threshold": 0.7,
+      "answerable_kept_pct": 77.1,
+      "unanswerable_rejected_pct": 75.0,
+      "production": false
+    },
+    {
+      "threshold": 0.8,
+      "answerable_kept_pct": 74.7,
+      "unanswerable_rejected_pct": 87.5,
+      "production": false
+    },
+    {
+      "threshold": 0.9,
+      "answerable_kept_pct": 73.5,
+      "unanswerable_rejected_pct": 87.5,
+      "production": false
+    }
+  ],
+  "per_question": [
+    {
+      "question": "How many casual leaves do I get per year?",
+      "ranks": {
+        "vector": [
+          1
+        ],
+        "bm25": [
+          1
+        ],
+        "hybrid": [
+          1
+        ],
+        "vector+rerank": [
+          1
+        ],
+        "hybrid+rerank": [
+          1
+        ]
+      },
+      "top_relevance": 1.0
+    },
+    {
+      "question": "How many sick leaves do I get, and can unused ones carry forward?",
+      "ranks": {
+        "vector": [
+          1
+        ],
+        "bm25": [
+          1
+        ],
+        "hybrid": [
+          1
+        ],
+        "vector+rerank": [
+          1
+        ],
+        "hybrid+rerank": [
+          1
+        ]
+      },
+      "top_relevance": 0.999
+    },
+    {
+      "question": "How many earned leave days do I get per year?",
+      "ranks": {
+        "vector": [
+          1
+        ],
+        "bm25": [
+          1
+        ],
+        "hybrid": [
+          1
+        ],
+        "vector+rerank": [
+          1
+        ],
+        "hybrid+rerank": [
+          1
+        ]
+      },
+      "top_relevance": 0.999
+    },
+    {
+      "question": "What is the maternity leave policy?",
+      "ranks": {
+        "vector": [
+          1
+        ],
+        "bm25": [
+          1
+        ],
+        "hybrid": [
+          1
+        ],
+        "vector+rerank": [
+          1
+        ],
+        "hybrid+rerank": [
+          1
+        ]
+      },
+      "top_relevance": 0.683
+    },
+    {
+      "question": "How many days of paternity leave do I get?",
+      "ranks": {
+        "vector": [
+          1
+        ],
+        "bm25": [
+          1
+        ],
+        "hybrid": [
+          1
+        ],
+        "vector+rerank": [
+          1
+        ],
+        "hybrid+rerank": [
+          1
+        ]
+      },
+      "top_relevance": 0.999
+    },
+    {
+      "question": "How many public holidays does the company observe?",
+      "ranks": {
+        "vector": [
+          1
+        ],
+        "bm25": [
+          1
+        ],
+        "hybrid": [
+          1
+        ],
+        "vector+rerank": [
+          1
+        ],
+        "hybrid+rerank": [
+          1
+        ]
+      },
+      "top_relevance": 1.0
+    },
+    {
+      "question": "When is salary credited each month?",
+      "ranks": {
+        "vector": [
+          1
+        ],
+        "bm25": [
+          1
+        ],
+        "hybrid": [
+          1
+        ],
+        "vector+rerank": [
+          1
+        ],
+        "hybrid+rerank": [
+          1
+        ]
+      },
+      "top_relevance": 1.0
+    },
+    {
+      "question": "What is the deadline for submitting investment declarations?",
+      "ranks": {
+        "vector": [
+          1
+        ],
+        "bm25": [
+          1
+        ],
+        "hybrid": [
+          1
+        ],
+        "vector+rerank": [
+          1
+        ],
+        "hybrid+rerank": [
+          1
+        ]
+      },
+      "top_relevance": 1.0
+    },
+    {
+      "question": "How long does full and final settlement take after I leave?",
+      "ranks": {
+        "vector": [
+          1
+        ],
+        "bm25": [
+          1
+        ],
+        "hybrid": [
+          1
+        ],
+        "vector+rerank": [
+          1
+        ],
+        "hybrid+rerank": [
+          1
+        ]
+      },
+      "top_relevance": 1.0
+    },
+    {
+      "question": "How do I claim travel reimbursement for a client visit?",
+      "ranks": {
+        "vector": [
+          1
+        ],
+        "bm25": [
+          1
+        ],
+        "hybrid": [
+          1
+        ],
+        "vector+rerank": [
+          1
+        ],
+        "hybrid+rerank": [
+          1
+        ]
+      },
+      "top_relevance": 0.434
+    },
+    {
+      "question": "What's the hotel limit for domestic travel in a metro city?",
+      "ranks": {
+        "vector": [
+          1
+        ],
+        "bm25": [
+          1
+        ],
+        "hybrid": [
+          1
+        ],
+        "vector+rerank": [
+          1
+        ],
+        "hybrid+rerank": [
+          1
+        ]
+      },
+      "top_relevance": 0.999
+    },
+    {
+      "question": "What is the per diem for domestic travel?",
+      "ranks": {
+        "vector": [
+          1
+        ],
+        "bm25": [
+          1
+        ],
+        "hybrid": [
+          1
+        ],
+        "vector+rerank": [
+          1
+        ],
+        "hybrid+rerank": [
+          1
+        ]
+      },
+      "top_relevance": 0.997
+    },
+    {
+      "question": "Is alcohol reimbursable on business trips?",
+      "ranks": {
+        "vector": [
+          1
+        ],
+        "bm25": [
+          3
+        ],
+        "hybrid": [
+          2
+        ],
+        "vector+rerank": [
+          1
+        ],
+        "hybrid+rerank": [
+          1
+        ]
+      },
+      "top_relevance": 0.873
+    },
+    {
+      "question": "What are the password length and rotation rules?",
+      "ranks": {
+        "vector": [
+          1
+        ],
+        "bm25": [
+          4
+        ],
+        "hybrid": [
+          4
+        ],
+        "vector+rerank": [
+          1
+        ],
+        "hybrid+rerank": [
+          1
+        ]
+      },
+      "top_relevance": 0.415
+    },
+    {
+      "question": "After how long does a VPN session auto-disconnect?",
+      "ranks": {
+        "vector": [
+          1
+        ],
+        "bm25": [
+          2
+        ],
+        "hybrid": [
+          1
+        ],
+        "vector+rerank": [
+          1
+        ],
+        "hybrid+rerank": [
+          1
+        ]
+      },
+      "top_relevance": 1.0
+    },
+    {
+      "question": "Where can confidential data like source code be stored?",
+      "ranks": {
+        "vector": [
+          1
+        ],
+        "bm25": [
+          2
+        ],
+        "hybrid": [
+          1
+        ],
+        "vector+rerank": [
+          1
+        ],
+        "hybrid+rerank": [
+          1
+        ]
+      },
+      "top_relevance": 0.714
+    },
+    {
+      "question": "What is the notice period during probation?",
+      "ranks": {
+        "vector": [
+          1
+        ],
+        "bm25": [
+          1
+        ],
+        "hybrid": [
+          1
+        ],
+        "vector+rerank": [
+          1
+        ],
+        "hybrid+rerank": [
+          1
+        ]
+      },
+      "top_relevance": 1.0
+    },
+    {
+      "question": "How long is the probation period for new employees?",
+      "ranks": {
+        "vector": [
+          1
+        ],
+        "bm25": [
+          1
+        ],
+        "hybrid": [
+          1
+        ],
+        "vector+rerank": [
+          1
+        ],
+        "hybrid+rerank": [
+          1
+        ]
+      },
+      "top_relevance": 1.0
+    },
+    {
+      "question": "What's the notice period for a people manager after confirmation?",
+      "ranks": {
+        "vector": [
+          1
+        ],
+        "bm25": [
+          1
+        ],
+        "hybrid": [
+          1
+        ],
+        "vector+rerank": [
+          1
+        ],
+        "hybrid+rerank": [
+          1
+        ]
+      },
+      "top_relevance": 1.0
+    },
+    {
+      "question": "When does the annual performance review happen?",
+      "ranks": {
+        "vector": [
+          1
+        ],
+        "bm25": [
+          3
+        ],
+        "hybrid": [
+          1
+        ],
+        "vector+rerank": [
+          1
+        ],
+        "hybrid+rerank": [
+          1
+        ]
+      },
+      "top_relevance": 0.999
+    },
+    {
+      "question": "Am I eligible for promotion after 10 months in my current role?",
+      "ranks": {
+        "vector": [
+          1
+        ],
+        "bm25": [
+          1
+        ],
+        "hybrid": [
+          1
+        ],
+        "vector+rerank": [
+          1
+        ],
+        "hybrid+rerank": [
+          1
+        ]
+      },
+      "top_relevance": 1.0
+    },
+    {
+      "question": "How long does a performance improvement plan last?",
+      "ranks": {
+        "vector": [
+          1
+        ],
+        "bm25": [
+          1
+        ],
+        "hybrid": [
+          1
+        ],
+        "vector+rerank": [
+          1
+        ],
+        "hybrid+rerank": [
+          1
+        ]
+      },
+      "top_relevance": 1.0
+    },
+    {
+      "question": "How much is my yearly learning budget?",
+      "ranks": {
+        "vector": [
+          1
+        ],
+        "bm25": [
+          1
+        ],
+        "hybrid": [
+          1
+        ],
+        "vector+rerank": [
+          1
+        ],
+        "hybrid+rerank": [
+          1
+        ]
+      },
+      "top_relevance": 1.0
+    },
+    {
+      "question": "Will the company pay for a certification retake if I fail the exam?",
+      "ranks": {
+        "vector": [
+          1
+        ],
+        "bm25": [
+          3
+        ],
+        "hybrid": [
+          1
+        ],
+        "vector+rerank": [
+          1
+        ],
+        "hybrid+rerank": [
+          1
+        ]
+      },
+      "top_relevance": 0.992
+    },
+    {
+      "question": "How many days of study leave do I get for a certification exam?",
+      "ranks": {
+        "vector": [
+          1
+        ],
+        "bm25": [
+          1
+        ],
+        "hybrid": [
+          1
+        ],
+        "vector+rerank": [
+          1
+        ],
+        "hybrid+rerank": [
+          1
+        ]
+      },
+      "top_relevance": 1.0
+    },
+    {
+      "question": "Can I accept a gift from a vendor?",
+      "ranks": {
+        "vector": [
+          1
+        ],
+        "bm25": [
+          1
+        ],
+        "hybrid": [
+          1
+        ],
+        "vector+rerank": [
+          1
+        ],
+        "hybrid+rerank": [
+          1
+        ]
+      },
+      "top_relevance": 0.977
+    },
+    {
+      "question": "How long do I have to file a sexual harassment complaint?",
+      "ranks": {
+        "vector": [
+          1
+        ],
+        "bm25": [
+          1
+        ],
+        "hybrid": [
+          1
+        ],
+        "vector+rerank": [
+          1
+        ],
+        "hybrid+rerank": [
+          1
+        ]
+      },
+      "top_relevance": 0.996
+    },
+    {
+      "question": "How long does the Internal Committee take to complete an inquiry?",
+      "ranks": {
+        "vector": [
+          1
+        ],
+        "bm25": [
+          1
+        ],
+        "hybrid": [
+          1
+        ],
+        "vector+rerank": [
+          1
+        ],
+        "hybrid+rerank": [
+          1
+        ]
+      },
+      "top_relevance": 0.993
+    },
+    {
+      "question": "Within how many days must I disclose a conflict of interest?",
+      "ranks": {
+        "vector": [
+          1
+        ],
+        "bm25": [
+          1
+        ],
+        "hybrid": [
+          1
+        ],
+        "vector+rerank": [
+          1
+        ],
+        "hybrid+rerank": [
+          1
+        ]
+      },
+      "top_relevance": 0.999
+    },
+    {
+      "question": "Can I appeal the outcome of a misconduct investigation?",
+      "ranks": {
+        "vector": [
+          1
+        ],
+        "bm25": [
+          1
+        ],
+        "hybrid": [
+          1
+        ],
+        "vector+rerank": [
+          1
+        ],
+        "hybrid+rerank": [
+          1
+        ]
+      },
+      "top_relevance": 0.153
+    },
+    {
+      "question": "What is the standard hybrid work schedule?",
+      "ranks": {
+        "vector": [
+          1
+        ],
+        "bm25": [
+          1
+        ],
+        "hybrid": [
+          1
+        ],
+        "vector+rerank": [
+          1
+        ],
+        "hybrid+rerank": [
+          1
+        ]
+      },
+      "top_relevance": 1.0
+    },
+    {
+      "question": "What are the core collaboration hours?",
+      "ranks": {
+        "vector": [
+          1
+        ],
+        "bm25": [
+          1
+        ],
+        "hybrid": [
+          1
+        ],
+        "vector+rerank": [
+          1
+        ],
+        "hybrid+rerank": [
+          1
+        ]
+      },
+      "top_relevance": 1.0
+    },
+    {
+      "question": "How many ad-hoc remote days can I take per month?",
+      "ranks": {
+        "vector": [
+          1
+        ],
+        "bm25": [
+          1
+        ],
+        "hybrid": [
+          1
+        ],
+        "vector+rerank": [
+          1
+        ],
+        "hybrid+rerank": [
+          1
+        ]
+      },
+      "top_relevance": 0.998
+    },
+    {
+      "question": "Is there a home office setup allowance?",
+      "ranks": {
+        "vector": [
+          1
+        ],
+        "bm25": [
+          2
+        ],
+        "hybrid": [
+          1
+        ],
+        "vector+rerank": [
+          1
+        ],
+        "hybrid+rerank": [
+          1
+        ]
+      },
+      "top_relevance": 0.998
+    },
+    {
+      "question": "How do I reset my VPN password?",
+      "ranks": {
+        "vector": [
+          1
+        ],
+        "bm25": [
+          1
+        ],
+        "hybrid": [
+          1
+        ],
+        "vector+rerank": [
+          1
+        ],
+        "hybrid+rerank": [
+          1
+        ]
+      },
+      "top_relevance": 1.0
+    },
+    {
+      "question": "What happens after 5 failed login attempts?",
+      "ranks": {
+        "vector": [
+          1
+        ],
+        "bm25": [
+          1
+        ],
+        "hybrid": [
+          1
+        ],
+        "vector+rerank": [
+          1
+        ],
+        "hybrid+rerank": [
+          1
+        ]
+      },
+      "top_relevance": 0.999
+    },
+    {
+      "question": "How long is the password reset link valid?",
+      "ranks": {
+        "vector": [
+          1
+        ],
+        "bm25": [
+          1
+        ],
+        "hybrid": [
+          1
+        ],
+        "vector+rerank": [
+          1
+        ],
+        "hybrid+rerank": [
+          1
+        ]
+      },
+      "top_relevance": 0.999
+    },
+    {
+      "question": "How long does it take to get approved for production system access?",
+      "ranks": {
+        "vector": [
+          1
+        ],
+        "bm25": [
+          1
+        ],
+        "hybrid": [
+          1
+        ],
+        "vector+rerank": [
+          1
+        ],
+        "hybrid+rerank": [
+          1
+        ]
+      },
+      "top_relevance": 0.999
+    },
+    {
+      "question": "My laptop won't connect to the office Wi-Fi after a password change, what should I try?",
+      "ranks": {
+        "vector": [
+          1
+        ],
+        "bm25": [
+          1
+        ],
+        "hybrid": [
+          1
+        ],
+        "vector+rerank": [
+          1
+        ],
+        "hybrid+rerank": [
+          1
+        ]
+      },
+      "top_relevance": 0.994
+    },
+    {
+      "question": "How do I request a software install on my machine?",
+      "ranks": {
+        "vector": [
+          1
+        ],
+        "bm25": [
+          5
+        ],
+        "hybrid": [
+          2
+        ],
+        "vector+rerank": [
+          2
+        ],
+        "hybrid+rerank": [
+          2
+        ]
+      },
+      "top_relevance": 0.391
+    },
+    {
+      "question": "Do I need approval to install a JetBrains IDE?",
+      "ranks": {
+        "vector": [
+          1
+        ],
+        "bm25": [
+          1
+        ],
+        "hybrid": [
+          1
+        ],
+        "vector+rerank": [
+          1
+        ],
+        "hybrid+rerank": [
+          1
+        ]
+      },
+      "top_relevance": 0.962
+    },
+    {
+      "question": "How much free disk space do I need if a software installer hangs?",
+      "ranks": {
+        "vector": [
+          1
+        ],
+        "bm25": [
+          1
+        ],
+        "hybrid": [
+          1
+        ],
+        "vector+rerank": [
+          1
+        ],
+        "hybrid+rerank": [
+          1
+        ]
+      },
+      "top_relevance": 0.998
+    },
+    {
+      "question": "Print jobs are stuck in the queue, how do I fix it?",
+      "ranks": {
+        "vector": [
+          1
+        ],
+        "bm25": [
+          1
+        ],
+        "hybrid": [
+          1
+        ],
+        "vector+rerank": [
+          1
+        ],
+        "hybrid+rerank": [
+          1
+        ]
+      },
+      "top_relevance": 0.997
+    },
+    {
+      "question": "How often are company laptops refreshed?",
+      "ranks": {
+        "vector": [
+          1
+        ],
+        "bm25": [
+          2
+        ],
+        "hybrid": [
+          1
+        ],
+        "vector+rerank": [
+          1
+        ],
+        "hybrid+rerank": [
+          1
+        ]
+      },
+      "top_relevance": 0.999
+    },
+    {
+      "question": "My laptop was stolen, what do I do?",
+      "ranks": {
+        "vector": [
+          1
+        ],
+        "bm25": [
+          6
+        ],
+        "hybrid": [
+          1
+        ],
+        "vector+rerank": [
+          1
+        ],
+        "hybrid+rerank": [
+          1
+        ]
+      },
+      "top_relevance": 0.077
+    },
+    {
+      "question": "Can I use my personal phone for Slack and email?",
+      "ranks": {
+        "vector": [
+          1
+        ],
+        "bm25": [
+          1
+        ],
+        "hybrid": [
+          1
+        ],
+        "vector+rerank": [
+          1
+        ],
+        "hybrid+rerank": [
+          1
+        ]
+      },
+      "top_relevance": 1.0
+    },
+    {
+      "question": "What is the monthly mobile allowance for using my own phone for work?",
+      "ranks": {
+        "vector": [
+          1
+        ],
+        "bm25": [
+          1
+        ],
+        "hybrid": [
+          1
+        ],
+        "vector+rerank": [
+          1
+        ],
+        "hybrid+rerank": [
+          1
+        ]
+      },
+      "top_relevance": 1.0
+    },
+    {
+      "question": "What happens if I don't return my laptop when I leave the company?",
+      "ranks": {
+        "vector": [
+          1
+        ],
+        "bm25": [
+          4
+        ],
+        "hybrid": [
+          1
+        ],
+        "vector+rerank": [
+          1
+        ],
+        "hybrid+rerank": [
+          1
+        ]
+      },
+      "top_relevance": 0.916
+    },
+    {
+      "question": "Where are the API authentication docs?",
+      "ranks": {
+        "vector": [
+          1
+        ],
+        "bm25": [
+          4
+        ],
+        "hybrid": [
+          1
+        ],
+        "vector+rerank": [
+          1
+        ],
+        "hybrid+rerank": [
+          1
+        ]
+      },
+      "top_relevance": 0.006
+    },
+    {
+      "question": "What are our Python coding standards?",
+      "ranks": {
+        "vector": [
+          1
+        ],
+        "bm25": [
+          1
+        ],
+        "hybrid": [
+          1
+        ],
+        "vector+rerank": [
+          1
+        ],
+        "hybrid+rerank": [
+          1
+        ]
+      },
+      "top_relevance": 0.992
+    },
+    {
+      "question": "How does our CI/CD deployment pipeline work?",
+      "ranks": {
+        "vector": [
+          1
+        ],
+        "bm25": [
+          1
+        ],
+        "hybrid": [
+          1
+        ],
+        "vector+rerank": [
+          1
+        ],
+        "hybrid+rerank": [
+          1
+        ]
+      },
+      "top_relevance": 0.995
+    },
+    {
+      "question": "What's the rate limit on the /login API endpoint?",
+      "ranks": {
+        "vector": [
+          1
+        ],
+        "bm25": [
+          1
+        ],
+        "hybrid": [
+          1
+        ],
+        "vector+rerank": [
+          1
+        ],
+        "hybrid+rerank": [
+          1
+        ]
+      },
+      "top_relevance": 0.948
+    },
+    {
+      "question": "How does a canary deploy work for us?",
+      "ranks": {
+        "vector": [
+          1
+        ],
+        "bm25": [
+          1
+        ],
+        "hybrid": [
+          1
+        ],
+        "vector+rerank": [
+          1
+        ],
+        "hybrid+rerank": [
+          1
+        ]
+      },
+      "top_relevance": 0.953
+    },
+    {
+      "question": "How do I roll back a production deploy?",
+      "ranks": {
+        "vector": [
+          1
+        ],
+        "bm25": [
+          2
+        ],
+        "hybrid": [
+          2
+        ],
+        "vector+rerank": [
+          1
+        ],
+        "hybrid+rerank": [
+          1
+        ]
+      },
+      "top_relevance": 0.996
+    },
+    {
+      "question": "What branch naming convention should I use?",
+      "ranks": {
+        "vector": [
+          1
+        ],
+        "bm25": [
+          1
+        ],
+        "hybrid": [
+          1
+        ],
+        "vector+rerank": [
+          1
+        ],
+        "hybrid+rerank": [
+          1
+        ]
+      },
+      "top_relevance": 0.35
+    },
+    {
+      "question": "How do I declare an incident?",
+      "ranks": {
+        "vector": [
+          1
+        ],
+        "bm25": [
+          1
+        ],
+        "hybrid": [
+          1
+        ],
+        "vector+rerank": [
+          1
+        ],
+        "hybrid+rerank": [
+          1
+        ]
+      },
+      "top_relevance": 1.0
+    },
+    {
+      "question": "How much is the on-call allowance?",
+      "ranks": {
+        "vector": [
+          1
+        ],
+        "bm25": [
+          1
+        ],
+        "hybrid": [
+          1
+        ],
+        "vector+rerank": [
+          1
+        ],
+        "hybrid+rerank": [
+          1
+        ]
+      },
+      "top_relevance": 0.998
+    },
+    {
+      "question": "How soon is a postmortem draft due after an incident?",
+      "ranks": {
+        "vector": [
+          1
+        ],
+        "bm25": [
+          1
+        ],
+        "hybrid": [
+          1
+        ],
+        "vector+rerank": [
+          1
+        ],
+        "hybrid+rerank": [
+          1
+        ]
+      },
+      "top_relevance": 0.996
+    },
+    {
+      "question": "What were the action items from the last sprint review?",
+      "ranks": {
+        "vector": [
+          1
+        ],
+        "bm25": [
+          1
+        ],
+        "hybrid": [
+          1
+        ],
+        "vector+rerank": [
+          1
+        ],
+        "hybrid+rerank": [
+          1
+        ]
+      },
+      "top_relevance": 0.31
+    },
+    {
+      "question": "What retry strategy was decided for payments in Sprint 12?",
+      "ranks": {
+        "vector": [
+          2
+        ],
+        "bm25": [
+          5
+        ],
+        "hybrid": [
+          3
+        ],
+        "vector+rerank": [
+          2
+        ],
+        "hybrid+rerank": [
+          2
+        ]
+      },
+      "top_relevance": 0.989
+    },
+    {
+      "question": "Why was the Kafka migration deferred from Sprint 12?",
+      "ranks": {
+        "vector": [
+          3
+        ],
+        "bm25": [
+          3
+        ],
+        "hybrid": [
+          3
+        ],
+        "vector+rerank": [
+          1
+        ],
+        "hybrid+rerank": [
+          1
+        ]
+      },
+      "top_relevance": 0.995
+    },
+    {
+      "question": "When does login rate limiting go to 100% of traffic?",
+      "ranks": {
+        "vector": [
+          5
+        ],
+        "bm25": [
+          1
+        ],
+        "hybrid": [
+          2
+        ],
+        "vector+rerank": [
+          1
+        ],
+        "hybrid+rerank": [
+          1
+        ]
+      },
+      "top_relevance": 1.0
+    },
+    {
+      "question": "What rate-limit thresholds were proposed for login attempts?",
+      "ranks": {
+        "vector": [
+          1
+        ],
+        "bm25": [
+          1
+        ],
+        "hybrid": [
+          1
+        ],
+        "vector+rerank": [
+          1
+        ],
+        "hybrid+rerank": [
+          1
+        ]
+      },
+      "top_relevance": 0.988
+    },
+    {
+      "question": "What was the root cause of BUG-441?",
+      "ranks": {
+        "vector": [
+          1
+        ],
+        "bm25": [
+          2
+        ],
+        "hybrid": [
+          1
+        ],
+        "vector+rerank": [
+          1
+        ],
+        "hybrid+rerank": [
+          1
+        ]
+      },
+      "top_relevance": 0.997
+    },
+    {
+      "question": "What was BUG-512?",
+      "ranks": {
+        "vector": [
+          1
+        ],
+        "bm25": [
+          1
+        ],
+        "hybrid": [
+          1
+        ],
+        "vector+rerank": [
+          1
+        ],
+        "hybrid+rerank": [
+          1
+        ]
+      },
+      "top_relevance": 0.99
+    },
+    {
+      "question": "Which notification-service version fixed BUG-398?",
+      "ranks": {
+        "vector": [
+          1
+        ],
+        "bm25": [
+          1
+        ],
+        "hybrid": [
+          1
+        ],
+        "vector+rerank": [
+          1
+        ],
+        "hybrid+rerank": [
+          1
+        ]
+      },
+      "top_relevance": 0.997
+    },
+    {
+      "question": "What is the auth.rate_limit_login flag?",
+      "ranks": {
+        "vector": [
+          1
+        ],
+        "bm25": [
+          2
+        ],
+        "hybrid": [
+          1
+        ],
+        "vector+rerank": [
+          1
+        ],
+        "hybrid+rerank": [
+          1
+        ]
+      },
+      "top_relevance": 0.996
+    },
+    {
+      "question": "What is notifications.kafka_dual_write used for?",
+      "ranks": {
+        "vector": [
+          1
+        ],
+        "bm25": [
+          null
+        ],
+        "hybrid": [
+          1
+        ],
+        "vector+rerank": [
+          1
+        ],
+        "hybrid+rerank": [
+          1
+        ]
+      },
+      "top_relevance": 0.997
+    },
+    {
+      "question": "What does a 403 account_locked error mean?",
+      "ranks": {
+        "vector": [
+          1
+        ],
+        "bm25": [
+          2
+        ],
+        "hybrid": [
+          1
+        ],
+        "vector+rerank": [
+          1
+        ],
+        "hybrid+rerank": [
+          1
+        ]
+      },
+      "top_relevance": 0.987
+    },
+    {
+      "question": "What is policy HR-2026-08?",
+      "ranks": {
+        "vector": [
+          4
+        ],
+        "bm25": [
+          7
+        ],
+        "hybrid": [
+          5
+        ],
+        "vector+rerank": [
+          1
+        ],
+        "hybrid+rerank": [
+          1
+        ]
+      },
+      "top_relevance": 0.999
+    },
+    {
+      "question": "My colleague keeps making creepy comments about me, what can I do?",
+      "ranks": {
+        "vector": [
+          1
+        ],
+        "bm25": [
+          2
+        ],
+        "hybrid": [
+          1
+        ],
+        "vector+rerank": [
+          1
+        ],
+        "hybrid+rerank": [
+          1
+        ]
+      },
+      "top_relevance": 0.0
+    },
+    {
+      "question": "Can I work from Bali for a month?",
+      "ranks": {
+        "vector": [
+          1
+        ],
+        "bm25": [
+          1
+        ],
+        "hybrid": [
+          1
+        ],
+        "vector+rerank": [
+          1
+        ],
+        "hybrid+rerank": [
+          1
+        ]
+      },
+      "top_relevance": 0.0
+    },
+    {
+      "question": "Will the company pay for my home wifi?",
+      "ranks": {
+        "vector": [
+          1
+        ],
+        "bm25": [
+          4
+        ],
+        "hybrid": [
+          1
+        ],
+        "vector+rerank": [
+          1
+        ],
+        "hybrid+rerank": [
+          1
+        ]
+      },
+      "top_relevance": 0.004
+    },
+    {
+      "question": "I'm still new and want to quit, how much notice do I give?",
+      "ranks": {
+        "vector": [
+          1
+        ],
+        "bm25": [
+          1
+        ],
+        "hybrid": [
+          1
+        ],
+        "vector+rerank": [
+          1
+        ],
+        "hybrid+rerank": [
+          1
+        ]
+      },
+      "top_relevance": 0.016
+    },
+    {
+      "question": "Somebody nicked my work laptop on the train, help",
+      "ranks": {
+        "vector": [
+          1
+        ],
+        "bm25": [
+          1
+        ],
+        "hybrid": [
+          1
+        ],
+        "vector+rerank": [
+          1
+        ],
+        "hybrid+rerank": [
+          1
+        ]
+      },
+      "top_relevance": 0.001
+    },
+    {
+      "question": "The app went down for every customer, who takes charge?",
+      "ranks": {
+        "vector": [
+          1
+        ],
+        "bm25": [
+          1
+        ],
+        "hybrid": [
+          1
+        ],
+        "vector+rerank": [
+          1
+        ],
+        "hybrid+rerank": [
+          1
+        ]
+      },
+      "top_relevance": 0.0
+    },
+    {
+      "question": "Can I get money back for an AWS exam?",
+      "ranks": {
+        "vector": [
+          1
+        ],
+        "bm25": [
+          1
+        ],
+        "hybrid": [
+          1
+        ],
+        "vector+rerank": [
+          1
+        ],
+        "hybrid+rerank": [
+          1
+        ]
+      },
+      "top_relevance": 0.437
+    },
+    {
+      "question": "Can I carry it forward?",
+      "ranks": {
+        "vector": [
+          4
+        ],
+        "bm25": [
+          5
+        ],
+        "hybrid": [
+          7
+        ],
+        "vector+rerank": [
+          2
+        ],
+        "hybrid+rerank": [
+          2
+        ]
+      },
+      "top_relevance": 0.454
+    },
+    {
+      "question": "And what's the notice period during it?",
+      "ranks": {
+        "vector": [
+          2
+        ],
+        "bm25": [
+          1
+        ],
+        "hybrid": [
+          1
+        ],
+        "vector+rerank": [
+          1
+        ],
+        "hybrid+rerank": [
+          1
+        ]
+      },
+      "top_relevance": 0.995
+    },
+    {
+      "question": "Which version fixed it?",
+      "ranks": {
+        "vector": [
+          1
+        ],
+        "bm25": [
+          1
+        ],
+        "hybrid": [
+          1
+        ],
+        "vector+rerank": [
+          1
+        ],
+        "hybrid+rerank": [
+          1
+        ]
+      },
+      "top_relevance": 0.11
+    },
+    {
+      "question": "What's the leave policy and how do I reset my VPN password?",
+      "ranks": {
+        "vector": [
+          9,
+          1
+        ],
+        "bm25": [
+          4,
+          1
+        ],
+        "hybrid": [
+          2,
+          1
+        ],
+        "vector+rerank": [
+          2,
+          1
+        ],
+        "hybrid+rerank": [
+          2,
+          1
+        ]
+      },
+      "top_relevance": 0.996
+    },
+    {
+      "question": "How much is the learning budget, and who on the team knows Kubernetes?",
+      "ranks": {
+        "vector": [
+          1
+        ],
+        "bm25": [
+          2
+        ],
+        "hybrid": [
+          1
+        ],
+        "vector+rerank": [
+          1
+        ],
+        "hybrid+rerank": [
+          1
+        ]
+      },
+      "top_relevance": 0.779
+    },
+    {
+      "question": "What's the home office allowance and how do I enrol my phone for Slack?",
+      "ranks": {
+        "vector": [
+          1,
+          1
+        ],
+        "bm25": [
+          3,
+          3
+        ],
+        "hybrid": [
+          1,
+          1
+        ],
+        "vector+rerank": [
+          1,
+          1
+        ],
+        "hybrid+rerank": [
+          1,
+          1
+        ]
+      },
+      "top_relevance": 0.007
+    },
+    {
+      "question": "What known bugs are open on the analytics dashboard?",
+      "unanswerable": true,
+      "top_relevance": 0.033,
+      "top_source": "known_bugs_and_fixes.md"
+    },
+    {
+      "question": "Who owns the customer analytics project?",
+      "unanswerable": true,
+      "top_relevance": 0.0,
+      "top_source": "sprint_13_meeting_notes.md"
+    },
+    {
+      "question": "What is the company's pet insurance policy?",
+      "unanswerable": true,
+      "top_relevance": 0.0,
+      "top_source": "code_of_conduct_policy.docx"
+    },
+    {
+      "question": "How many days of bereavement leave do I get?",
+      "unanswerable": true,
+      "top_relevance": 0.732,
+      "top_source": "leave_policy.md"
+    },
+    {
+      "question": "Does the company reimburse gym memberships?",
+      "unanswerable": true,
+      "top_relevance": 0.001,
+      "top_source": "remote_work_policy.docx"
+    },
+    {
+      "question": "What is the guest Wi-Fi password for visitors?",
+      "unanswerable": true,
+      "top_relevance": 0.012,
+      "top_source": "common_ticket_resolutions.md"
+    },
+    {
+      "question": "How do I get credentials for the Kubernetes staging cluster?",
+      "unanswerable": true,
+      "top_relevance": 0.0,
+      "top_source": "deployment_and_cicd.md"
+    },
+    {
+      "question": "What decisions were made in the Sprint 15 planning meeting?",
+      "unanswerable": true,
+      "top_relevance": 0.971,
+      "top_source": "sprint_12_meeting_notes.md"
+    }
+  ]
+}

@@ -15,11 +15,24 @@ from config import DATA_DIR
 
 
 def _load_markdown_dir(domain: str) -> list[Document]:
+    """Load the domain's bundled markdown plus every staff upload in `<domain>/uploads/`.
+
+    Rebuilds drop and recreate the whole collection, so uploads must be read here too or a
+    rebuild would silently remove them from search.
+    """
+    from ingestion.upload import SUPPORTED_EXTENSIONS, extract_text
+
     domain_dir = DATA_DIR / domain
     docs = []
     for path in sorted(domain_dir.glob("*.md")):
         text = path.read_text(encoding="utf-8")
         docs.append(Document(page_content=text, metadata={"source": path.name, "domain": domain}))
+    for path in sorted((domain_dir / "uploads").glob("*")):
+        if path.suffix.lower() not in SUPPORTED_EXTENSIONS or path.name.startswith("."):
+            continue
+        text = extract_text(path).strip()
+        if text:
+            docs.append(Document(page_content=text, metadata={"source": path.name, "domain": domain}))
     return docs
 
 

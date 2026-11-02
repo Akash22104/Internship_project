@@ -7,6 +7,8 @@ chroma_db/
 db.sqlite3
 media/
 tests/eval_report.json
+tests/*_progress.jsonl
+tests/judge_labels.csv
 tests/feedback_eval_cases.jsonl
 
 # Logs and Office lock files

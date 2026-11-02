@@ -14,7 +14,7 @@ The Multi-Agent RAG Employee Assistant is an internal employee support platform.
 
 The answer system routes requests to specialist agents. Four agents retrieve evidence from domain-specific documents; an expert and asset agent reads structured directory and inventory files; a general agent handles non-company questions. Document-backed answers are designed to cite sources and avoid presenting unsupported statements as company policy. The ticketing and knowledge-management workflows include human confirmation or staff review at important decision points.
 
-This report describes the implementation in the repository. The project has automated Django tests and an AI evaluation harness. The test suite has been reported as passing locally (20 tests); a live, model-backed RAG evaluation has not yet produced a measured score in the available project evidence. Therefore, this report does not claim an accuracy, faithfulness, or retrieval result.
+This report describes the implementation in the repository. The project has 51 passing Django tests, a 101-question labelled evaluation set, an offline retrieval ablation, and a model-backed evaluation harness. Measured retrieval and routing results, and the defects they exposed and the fixes applied, are reported in Section 8. End-to-end answer quality (fact accuracy, faithfulness, abstention) after the fixes is pending a full model-backed run; Section 8 states which numbers are measured and which are not.
 
 ## 1. Problem statement
 
@@ -28,10 +28,10 @@ The project addresses this by combining internal knowledge retrieval with specia
 2. Route requests to the smallest relevant specialist set, including multi-domain questions.
 3. Avoid presenting unsupported company-specific details as fact; use a clearly labelled general-information fallback when appropriate.
 4. Support explicit IT ticket submission, ticket tracking, comments, and staff-managed status/priority changes.
-5. Add AI ticket triage while retaining employee confirmation and staff approval for priority changes.
-6. Let authorized staff add, update, review, index, and remove knowledge documents without rebuilding all vector stores.
-7. Capture negative feedback for human review and curate examples for evaluation.
-8. Provide operational analytics, audit events, access controls, and regression checks.
+7. Add AI ticket triage while retaining employee confirmation and staff approval for priority changes.
+8. Let authorized staff add, update, review, index, and remove knowledge documents without rebuilding all vector stores.
+9. Capture negative feedback for human review and curate examples for evaluation.
+10. Provide operational analytics, audit events, access controls, and regression checks.
 
 ## 3. Features and scope
 
@@ -207,55 +207,121 @@ Ticket triage attempts constrained JSON classification for category, recommended
 
 ### Verified implementation evidence
 
-The repository contains tests for authentication access, conversation ownership, streamed answer persistence, permission checks, feedback queueing, ticket confirmation/idempotency, triage approval, knowledge upload queueing and worker completion, rate limiting, ticket permissions, semantic-cache scoping/expiry, and grounded fallback behavior.
+The repository contains tests for authentication access, conversation ownership, streamed answer persistence, permission checks, feedback queueing, ticket confirmation/idempotency, triage approval, knowledge upload queueing and worker completion, rate limiting, ticket permissions, semantic-cache scoping/expiry, grounded fallback behavior, the relevance gate, knowledge-base topic extraction for routing, and rebuilds that include staff uploads. The Django suite passes locally with **51 tests**. These are software workflow checks; they are not measurements of model answer quality.
 
-The available project record reports the Django test suite passing locally with **20 tests**, and the Django configuration and migration checks passing. These are software workflow checks; they are not measurements of model answer quality.
+### Evaluation data
 
-### AI-quality results
+`tests/golden_set.py` holds 101 hand-labelled questions over the sample knowledge base (20 documents across four vector-backed domains plus structured people/asset data). Each case records acceptable agent routes, the source file(s) that must be retrieved, the key facts a correct answer must contain, and whether the documents answer it at all.
 
-No numeric routing, retrieval-hit, citation, or faithfulness scores are reported here because the live model-backed evaluation has not been run in the evidence available for this report. The evaluation command writes `tests/eval_report.json` when executed. Its 22-question golden set spans HR, IT, technical docs, project knowledge, people/assets, general questions, ticket intent, and mixed-domain questions.
+| Category | Questions | What it stresses |
+| --- | --- | --- |
+| Factual | 63 | Direct lookups of a policy fact |
+| Keyword | 7 | Exact identifiers such as `BUG-512` or `auth.rate_limit_login` |
+| Paraphrase | 7 | Casual wording with little overlap with the source text |
+| Follow-up | 3 | Questions that need the conversation history |
+| Multi-domain | 3 | Questions spanning two specialists |
+| People/asset | 5 | Structured JSON lookups |
+| General / ticket | 5 | Fallback and ticket-intent routing |
+| Unanswerable | 8 | Company questions no document answers; the assistant must not invent a policy |
 
-The workflow is configured to enforce minimums of 85% routing accuracy, 80% expected-specialist retrieval hits, 90% source citation rate, and 85% LLM-judged faithfulness. These are target thresholds, not achieved results. The workflow requires repository variable `ENABLE_RAG_EVAL=true` and secret `GROQ_API_KEY`; the judge and generation calls may incur provider usage costs.
+The documents are synthetic, and the set was written by the developer, so results show behaviour on this corpus and do not establish production accuracy.
 
-## 9. Evaluation plan and interpretation
+### Retrieval ablation (offline, no model-provider calls)
 
-The model-backed harness in `tests/evaluation.py` evaluates each golden question for:
+`python -m tests.ablation` evaluates retrieval in the labelled source's domain for the 83 answerable questions with source labels.
+
+| Retriever | Recall@1 | Recall@2 | Recall@4 | MRR@4 | Latency |
+| --- | --- | --- | --- | --- | --- |
+| Vector only | 91.8% | 94.1% | 97.6% | 0.939 | 6 ms |
+| BM25 only | 68.2% | 80.0% | 92.9% | 0.779 | <1 ms |
+| Hybrid (RRF) | 88.2% | 94.1% | 97.6% | 0.923 | 5 ms |
+| Vector + reranker | 95.3% | 100% | 100% | 0.976 | 27 ms |
+| **Hybrid + reranker (production)** | **95.3%** | **100%** | **100%** | **0.976** | 25 ms |
+
+The cross-encoder reranker gives the clearest gain (Recall@1 +3.5 to +7 points; Recall@4 reaches 100%). On this corpus BM25 adds no measurable gain over vector search once reranking is applied; the keyword subset is small (7 questions), so its value for identifiers is not established here.
+
+| Context sent to the LLM (82 questions with key facts) | Key facts present | Mean size |
+| --- | --- | --- |
+| Child chunk only, hard gate | 84.1% | 388 chars |
+| Parent/window expansion, hard gate (previous production) | 85.4% | 1,129 chars |
+| **Parent/window expansion, soft gate (current production)** | **96.3%** | 1,360 chars |
+| Parent/window expansion, no gate | 98.8% | 2,580 chars |
+
+Without the relevance gate, retrieval already places the key facts in context for 98.8% of questions; the previous hard gate (drop every chunk below a reranker probability of 0.30) reduced this to 85.4%. In every one of the 11 answerable questions the gate emptied, the correct source was ranked first. Sweeping the threshold showed that no retrieval score separates casually phrased answerable questions from unanswerable ones: paraphrases scored 0.000–0.15 on the reranker and −0.04–0.32 on vector similarity, overlapping unanswerable questions (0.000–0.97 and 0.04–0.50). Lowering the threshold to fit these 8 unanswerable cases would be tuning on the test set. The gate was therefore changed to a soft gate: when nothing clears the threshold, the top two candidates are still sent, with their low scores, to the grounded prompt, which must state that company information was not found when the context does not support an answer. Whether the model then abstains correctly is measured by the abstention metric in the end-to-end evaluation.
+
+### Defects found and fixed
+
+| Defect | Evidence | Fix |
+| --- | --- | --- |
+| Rebuilding the vector stores deleted every staff-uploaded document | The loader read only `data/<domain>/*.md`; `remote_work_policy.docx` was on disk but missing from the index | Rebuilds now load `uploads/` with the upload extractor; regression test added |
+| Router could not see uploaded topics | Laptop refresh, BYOD, incidents and on-call questions routed to the wrong agent | Router prompt lists each domain's document titles and section headings from the knowledge base, refreshed on every `kb_version` change (`ROUTER_KB_TOPICS`) |
+| Hard relevance gate discarded correct top-ranked evidence | 6 of 7 paraphrased questions lost all context | Soft gate (`GATE_FALLBACK_K = 2`) |
+| Security/VPN/password policy filed under HR | Questions correctly routed to IT could not retrieve it | Moved to the IT helpdesk store; agent descriptions updated |
+
+### Routing and retrieval before the fixes (measured)
+
+`python -m tests.evaluation --retrieval-only` runs the production router (`gpt-oss-20b`) and retrieval without answer generation. Before the fixes (static router descriptions, hard gate, security policy under HR):
+
+| Metric (101 questions) | Before fixes |
+| --- | --- |
+| Routing accuracy | 86.1% |
+| End-to-end retrieval hit (all labelled sources retrieved by the routed agents) | 68.7% |
+| Source hit@1 | 66.3% |
+| Source MRR | 0.681 |
+| Router + retrieval latency p50 / p95 | 0.76 s / 2.81 s |
+| Router tokens per question | 615 |
+| Failures | 14 routing, 12 retrieval |
+
+The report is archived in `tests/results/before_retrieval.json`.
+
+### End-to-end results after the fixes (pending)
+
+The full evaluation (`python -m tests.evaluation --baseline`) adds answer generation with `gpt-oss-120b`, the LLM faithfulness judge, and the no-retrieval baseline. It needs more than one day of the Groq free tier's 200,000-token daily quota for `gpt-oss-120b`, so it saves progress after each question and continues with `--resume`. No post-fix accuracy, faithfulness, abstention, or baseline figures are claimed until that run completes.
+
+The CI workflow enforces minimums of 85% routing accuracy, 80% retrieval hit rate, 90% citation rate, and 85% faithfulness. These are targets, not achieved results.
+
+## 9. Evaluation method and interpretation
 
 | Metric | What it checks | Limitation |
 | --- | --- | --- |
-| Routing accuracy | Whether actual agent set matches an acceptable expected route | A small hand-authored set may not represent real query distribution |
-| Retrieval hit rate | Whether an expected document-backed specialist returned context chunks | A hit does not prove that the retrieved passage is sufficient or correct |
-| Citation rate | Whether document-backed answer text contains a source citation marker | Marker presence does not verify that the citation supports the claim |
-| Faithfulness | LLM-as-judge decision on whether company-specific answer claims are supported by retrieved context | Judge assessments can be inconsistent and should be spot-checked by people |
-| No-RAG fabrication comparison (optional) | Whether a general model answer invents company-specific facts | This is an optional baseline and judge result, not a complete safety test |
+| Routing accuracy and confusion matrix | Whether the chosen agent set matches an acceptable labelled route | Labels were written by the developer; some questions legitimately fit two agents |
+| Source recall, hit@1, MRR | Whether the routed agents retrieved the labelled source file, and at what rank | File-level labels do not prove the retrieved passage is sufficient |
+| Fact accuracy | Whether the final answer contains every labelled key fact (normalized string match) | Misses correct answers phrased differently; does not check for extra wrong claims |
+| Abstention | Whether answers to unanswerable questions say the information was not found or label general information | Phrase matching; only 8 such questions |
+| Citation rate | Whether document-backed answers contain a source citation marker | Marker presence does not verify that the citation supports the claim |
+| Faithfulness | LLM-as-judge decision on whether company-specific claims are supported by the retrieved context | Judge can be inconsistent; checked against human labels with `tests.judge_agreement` (Cohen's kappa) |
+| No-RAG baseline | Fabrication and fact accuracy of the general model without retrieval | Optional; a judge result, not a complete safety test |
+| Latency and tokens | p50/p95 end-to-end time and LLM tokens per question | Measured on the free tier, which adds queueing variance |
 
-The current harness is an initial regression gate. A stronger production evaluation should add a larger, versioned set of real but privacy-reviewed employee questions; source-level relevance labels; answer correctness and completeness review by domain experts; subgroup/error analysis; latency and cost tracking; cache-on/cache-off comparisons; and periodic manual review of judge disagreements. Evaluation data should remain de-identified and access-controlled.
+Each result is assigned one failure type (routing, retrieval, generation, unfaithful, or hallucinated policy) for error analysis. `tests/judge_agreement.py` exports a blind sample of judged answers for human labelling and reports agreement and Cohen's kappa with the judge.
 
 ## 10. Outcome
 
 The project has evolved from a basic chatbot concept into a multi-function employee support platform with conversational knowledge retrieval and supervised automation. It supports multiple domain agents, evidence-aware answers, employee-confirmed ticket creation, staff-approved ticket changes, asynchronous knowledge ingestion, answer feedback review, analytics, and administrative auditability.
 
-The implementation provides a useful prototype and a coherent foundation for a pilot. Its outcome is not yet a validated production service: model quality metrics have not been measured, sample knowledge needs organization-specific curation, and deployment must configure persistent services, keys, monitoring, backup/retention, and access policies.
+The implementation provides a useful prototype and a coherent foundation for a pilot. Retrieval quality has been measured on a labelled synthetic corpus, and the evaluation exposed and led to fixes for four defects. It is not yet a validated production service: end-to-end answer quality after the fixes is still to be measured, sample knowledge needs organization-specific curation, and deployment must configure persistent services, keys, monitoring, backup/retention, and access policies.
 
 ## 11. Conclusion
 
 This project demonstrates how a RAG-based employee assistant can be built as an operational application rather than a chat-only interface. The main design strengths are specialist routing, hybrid retrieval, reranking, source-grounding instructions, a general-information fallback, human confirmation/approval for operational actions, and durable knowledge ingestion. Automated workflow tests provide evidence that core application behaviors are covered.
 
-The central remaining evidence gap is end-to-end model quality: the evaluation pipeline exists, but its scores must be produced and reviewed on the configured model and knowledge corpus. Passing application tests confirms code paths, not the factual correctness of live model responses.
+Measured on 101 labelled questions, the hybrid retriever with cross-encoder reranking finds the correct source first 95% of the time, and the evaluation turned up defects that unit tests had missed: a rebuild that deleted uploads, a router blind to new documents, and a relevance gate that discarded correct evidence. The remaining evidence gap is end-to-end answer quality after these fixes, which the resumable evaluation will produce. Passing application tests confirms code paths, not the factual correctness of live model responses.
 
 ## 12. Future work
 
-1. Run the RAG golden-set evaluation with a configured Groq key and archive the JSON report; investigate failures before treating thresholds as a release gate.
-2. Expand the evaluation dataset with reviewed examples, expected sources, answer requirements, adversarial prompts, and multilingual/ambiguous cases.
-3. Add human review for the LLM judge and measure agreement between reviewers and automated judgments.
-4. Add retrieval/answer latency, model usage, cache hit rate, ticket triage calibration, and operational success metrics to analytics.
-5. Connect the people/asset agent to authorized HRIS/ITAM APIs with freshness and access controls instead of static JSON.
-6. Consider a managed background queue and retry/dead-letter handling as ingestion volume grows; monitor stale or failed jobs.
-7. Improve document governance with review/expiry dates, access labels, source-level permissions, version rollback, and re-index/deletion verification.
-8. Review face sign-in privacy, consent, retention, spoof resistance, false acceptance/rejection, and fallback authentication before production use.
-9. Complete a deployment security review: production `DEBUG=0`, strong secrets, PostgreSQL, shared cache, durable storage, TLS, backups, monitoring, and incident procedures.
-10. Add deployment smoke tests, accessibility checks, and end-to-end browser tests for major employee and staff workflows.
-11. Define service-level targets and a human escalation process for unresolved, low-evidence, urgent, or sensitive requests.
+1. Complete the post-fix end-to-end evaluation, archive the report, and compare it with the pre-fix routing and retrieval results.
+2. Label 30 judged answers by hand with `tests.judge_agreement` and report Cohen's kappa for the faithfulness judge.
+3. Grow the evaluation set with privacy-reviewed real employee questions, a separate development split for tuning thresholds, more unanswerable and keyword cases, adversarial prompts, and multilingual or ambiguous questions.
+4. Try a stronger or domain-tuned reranker; the current cross-encoder ranks casual phrasing correctly but gives it near-zero scores.
+5. Detect and report conflicting sources (for example a design document superseded by later meeting notes).
+6. Add retrieval/answer latency, model usage, cache hit rate, ticket triage calibration, and operational success metrics to analytics.
+7. Connect the people/asset agent to authorized HRIS/ITAM APIs with freshness and access controls instead of static JSON.
+8. Consider a managed background queue and retry/dead-letter handling as ingestion volume grows; monitor stale or failed jobs.
+9. Improve document governance with review/expiry dates, access labels, source-level permissions, version rollback, and re-index/deletion verification.
+10. Review face sign-in privacy, consent, retention, spoof resistance, false acceptance/rejection, and fallback authentication before production use.
+11. Complete a deployment security review: production `DEBUG=0`, strong secrets, PostgreSQL, shared cache, durable storage, TLS, backups, monitoring, and incident procedures.
+12. Add deployment smoke tests, accessibility checks, and end-to-end browser tests for major employee and staff workflows.
+13. Define service-level targets and a human escalation process for unresolved, low-evidence, urgent, or sensitive requests.
 
 ## References
 
