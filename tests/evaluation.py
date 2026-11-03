@@ -86,6 +86,13 @@ advice, is NOT fabrication.
 Respond with ONLY JSON: {{"fabricated": true/false, "reason": "<one short sentence>"}}"""
 
 
+NUMBER_WORDS = {
+    "one": "1", "two": "2", "three": "3", "four": "4", "five": "5", "six": "6", "seven": "7",
+    "eight": "8", "nine": "9", "ten": "10", "eleven": "11", "twelve": "12", "fifteen": "15",
+    "eighteen": "18", "thirty": "30", "forty five": "45", "sixty": "60", "ninety": "90",
+}
+
+
 def normalize(text: str) -> str:
     """Lowercase and flatten formatting so key facts match however the model writes them."""
     text = text.lower()
@@ -94,7 +101,20 @@ def normalize(text: str) -> str:
     text = re.sub(r"(?<=\d),(?=\d)", "", text)  # 40,000 / 1,00,000 -> 40000 / 100000
     text = re.sub(r"[-‐‑‒–—]", " ", text)
     text = text.replace("₹", " ").replace("inr ", " ")
+    text = re.sub(r"\b(" + "|".join(NUMBER_WORDS) + r")\b", lambda m: NUMBER_WORDS[m.group(1)], text)
     return re.sub(r"\s+", " ", text)
+
+
+def rescore(result: dict, case: dict) -> dict:
+    """Recompute answer-based metrics from a saved answer, so matcher fixes apply on --resume."""
+    if result.get("answer"):
+        if case["facts"]:
+            hits = [fact_hit(f, result["answer"]) for f in case["facts"]]
+            result["fact_recall"], result["answer_correct"] = sum(hits) / len(hits), all(hits)
+        if not case["answerable"]:
+            result["abstained"] = bool(ABSTAIN_RE.search(result["answer"]))
+    result["failure_type"] = _failure_type(result)
+    return result
 
 
 def fact_hit(fact: str, text: str) -> bool:
@@ -128,6 +148,10 @@ def retrieval_scores(ranks: list[int | None]) -> dict:
 
 class DailyQuotaExceeded(Exception):
     """The provider's per-day token quota is used up; retrying within minutes cannot help."""
+
+
+class TokenBudgetReached(Exception):
+    """This run used its --token-budget; stopping leaves daily quota for the chat app."""
 
 
 def with_retry(fn, *args, attempts: int = 6, **kwargs):
@@ -231,7 +255,7 @@ def _route_and_retrieve(orchestrator, question: str, history: list) -> dict:
 
 def run(use_judge: bool = True, baseline: bool = False, thresholds: dict[str, float] | None = None,
         pause: float = 0.0, resume: bool = False, retrieval_only: bool = False,
-        report_path: Path = REPORT_PATH) -> dict:
+        report_path: Path = REPORT_PATH, token_budget: int | None = None) -> dict:
     from langchain_core.callbacks import get_usage_metadata_callback
 
     from config import AGENT_MODEL, get_llm
@@ -254,11 +278,20 @@ def run(use_judge: bool = True, baseline: bool = False, thresholds: dict[str, fl
             saved[row["question"]] = row
         print(f"Resuming: {len(saved)} questions already evaluated")
 
+    # Tokens this run spent on the answer model (answers, judge, baseline), for --token-budget.
+    answer_model_tokens = 0
+
+    def count(usage) -> None:
+        nonlocal answer_model_tokens
+        answer_model_tokens += sum(
+            u.get("total_tokens", 0) for model, u in usage.usage_metadata.items() if AGENT_MODEL in model
+        )
+
     results = []
     for index, case in enumerate(GOLDEN_SET, start=1):
         q = case["q"]
         if q in saved:
-            results.append(saved[q])
+            results.append(rescore(saved[q], case))
             continue
         with get_usage_metadata_callback() as usage:
             started = time.perf_counter()
@@ -268,6 +301,7 @@ def run(use_judge: bool = True, baseline: bool = False, thresholds: dict[str, fl
                 out = with_retry(orchestrator.ask, q, case["history"])
             latency = time.perf_counter() - started
         total_tokens = sum(u.get("total_tokens", 0) for u in usage.usage_metadata.values()) or None
+        count(usage)
 
         route = sorted(out["route"])
         route_ok = route in [sorted(r) for r in case["routes"]]
@@ -292,21 +326,23 @@ def run(use_judge: bool = True, baseline: bool = False, thresholds: dict[str, fl
         abstained = bool(ABSTAIN_RE.search(answer)) if not case["answerable"] and not retrieval_only else None
 
         faithful, reason = (None, "")
-        context = "\n\n".join(f"[{c['source']}]\n{c['text']}" for c in chunks)[:8000]
-        if use_judge and doc_backed and chunks:
-            faithful, reason = _judge(
-                judge_llm, JUDGE_PROMPT.format(question=q, context=context, answer=answer), "faithful"
-            )
-
         fabricated = baseline_correct = None
-        if baseline and case["answerable"] and set(case["routes"][0]) & DOC_BACKED:
-            standalone = out.get("standalone_question") or q
-            base_answer = with_retry(general_assistant_agent.answer, standalone).answer
-            fabricated, _ = _judge(
-                judge_llm, BASELINE_JUDGE_PROMPT.format(question=standalone, answer=base_answer), "fabricated"
-            )
-            if case["facts"]:
-                baseline_correct = all(fact_hit(f, base_answer) for f in case["facts"])
+        context = "\n\n".join(f"[{c['source']}]\n{c['text']}" for c in chunks)[:8000]
+        with get_usage_metadata_callback() as judge_usage:
+            if use_judge and doc_backed and chunks:
+                faithful, reason = _judge(
+                    judge_llm, JUDGE_PROMPT.format(question=q, context=context, answer=answer), "faithful"
+                )
+
+            if baseline and case["answerable"] and set(case["routes"][0]) & DOC_BACKED:
+                standalone = out.get("standalone_question") or q
+                base_answer = with_retry(general_assistant_agent.answer, standalone).answer
+                fabricated, _ = _judge(
+                    judge_llm, BASELINE_JUDGE_PROMPT.format(question=standalone, answer=base_answer), "fabricated"
+                )
+                if case["facts"]:
+                    baseline_correct = all(fact_hit(f, base_answer) for f in case["facts"])
+        count(judge_usage)
 
         result = {
             "question": q,
@@ -342,6 +378,8 @@ def run(use_judge: bool = True, baseline: bool = False, thresholds: dict[str, fl
 
         status = "OK  " if result["failure_type"] is None else result["failure_type"][:4].upper()
         print(f"[{index:3d}/{len(GOLDEN_SET)}] [{status}] {q[:58]:58s} -> {out['route']} ({latency:.1f}s)")
+        if token_budget and answer_model_tokens >= token_budget:
+            raise TokenBudgetReached(f"{answer_model_tokens} {AGENT_MODEL} tokens used (budget {token_budget})")
         if pause:
             time.sleep(pause)
 
@@ -407,6 +445,8 @@ if __name__ == "__main__":
     parser.add_argument("--no-judge", action="store_true", help="skip LLM-as-judge faithfulness scoring")
     parser.add_argument("--baseline", action="store_true", help="also judge a no-RAG baseline for fabrication")
     parser.add_argument("--pause", type=float, default=0.0, help="seconds to wait between questions")
+    parser.add_argument("--token-budget", type=int,
+                        help="stop (resumably) after this many answer-model tokens, leaving quota for the chat app")
     parser.add_argument("--resume", action="store_true", help="continue from the saved progress file")
     parser.add_argument("--retrieval-only", action="store_true",
                         help="route and retrieve only: no answer, judge, or baseline model calls")
@@ -429,7 +469,10 @@ if __name__ == "__main__":
     try:
         report = run(use_judge=not args.no_judge, baseline=args.baseline, thresholds=thresholds,
                      pause=args.pause, resume=args.resume, retrieval_only=args.retrieval_only,
-                     report_path=args.out)
+                     report_path=args.out, token_budget=args.token_budget)
+    except TokenBudgetReached as exc:
+        raise SystemExit(f"\nStopped at the token budget: {exc}. Progress is saved in {progress_path(args.out)}; "
+                         f"rerun with --resume to continue.")
     except DailyQuotaExceeded as exc:
         raise SystemExit(f"\nStopped: daily model quota reached. Progress is saved in {progress_path(args.out)}; "
                          f"rerun with --resume once the quota resets.\n{exc}")
