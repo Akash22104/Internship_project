@@ -897,6 +897,15 @@ main#chat-log {
   margin: 0.55rem 0 0.15rem;
 }
 
+.mic-status {
+  text-align: center;
+  font-size: 0.78rem;
+  color: var(--muted);
+  margin: 0.45rem 0 0;
+}
+
+.mic-status.error { color: #ef4444; }
+
 /* ============ Auth page ============ */
 
 .auth-page {

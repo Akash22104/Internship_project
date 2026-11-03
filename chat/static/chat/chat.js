@@ -791,7 +791,28 @@ if (addTextBtn) {
 /* ---------- Voice input (Web Speech API) ---------- */
 
 const micBtn = document.getElementById("mic-btn");
+const micStatus = document.getElementById("mic-status");
 const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+
+// Why speech recognition failed, in words the employee can act on.
+const MIC_ERRORS = {
+  "not-allowed": window.isSecureContext
+    ? "Microphone access is blocked. Allow it from the address bar's site settings, then try again."
+    : "Voice input needs a secure page. Open the app over https:// or at http://localhost.",
+  "service-not-allowed": "This browser doesn't allow speech recognition here. Try Chrome, Edge or Safari.",
+  "audio-capture": "No microphone was found, or another app is using it.",
+  network: "The browser's speech service couldn't be reached. Check your connection; Brave and some Chromium builds don't include it — try Chrome, Edge or Safari.",
+  "no-speech": "Didn't hear anything. Click the mic and speak again.",
+  "language-not-supported": "Speech recognition doesn't support the selected language in this browser.",
+};
+
+function setMicStatus(message, isError = false) {
+  if (!micStatus) return;
+  micStatus.textContent = message;
+  micStatus.classList.toggle("error", isError);
+  micStatus.hidden = !message;
+}
+
 if (micBtn && SpeechRec) {
   const recognition = new SpeechRec();
   recognition.lang = "en-IN";
@@ -799,19 +820,28 @@ if (micBtn && SpeechRec) {
   recognition.maxAlternatives = 1;
   let listening = false;
 
+  const stopListening = () => {
+    listening = false;
+    micBtn.classList.remove("recording");
+    micBtn.setAttribute("aria-pressed", "false");
+  };
+
+  recognition.onstart = () => setMicStatus("Listening… click the mic again to stop.");
   recognition.onresult = (event) => {
     const transcript = event.results[0][0].transcript;
     input.value = input.value ? `${input.value} ${transcript}` : transcript;
     autoResize();
     input.focus();
+    setMicStatus("");
   };
   recognition.onend = () => {
-    listening = false;
-    micBtn.classList.remove("recording");
+    stopListening();
+    if (micStatus && !micStatus.classList.contains("error")) setMicStatus("");
   };
-  recognition.onerror = () => {
-    listening = false;
-    micBtn.classList.remove("recording");
+  recognition.onerror = (event) => {
+    stopListening();
+    if (event.error === "aborted") return; // stopped by the user
+    setMicStatus(MIC_ERRORS[event.error] || `Voice input failed (${event.error}).`, true);
   };
 
   micBtn.addEventListener("click", () => {
@@ -819,12 +849,23 @@ if (micBtn && SpeechRec) {
       recognition.stop();
       return;
     }
+    setMicStatus("");
+    try {
+      recognition.start();
+    } catch {
+      // start() throws if a previous session hasn't fully ended yet.
+      recognition.abort();
+      setMicStatus("Voice input was still busy. Click the mic again.", true);
+      return;
+    }
     listening = true;
     micBtn.classList.add("recording");
-    recognition.start();
+    micBtn.setAttribute("aria-pressed", "true");
   });
 } else if (micBtn) {
-  micBtn.style.display = "none"; // browser doesn't support speech recognition
+  // Firefox and some browsers have no speech recognition: explain instead of hiding the button.
+  micBtn.disabled = true;
+  micBtn.title = "Voice input isn't supported in this browser. Try Chrome, Edge or Safari.";
 }
 
 /* ---------- KB manager (inside the upload dialog) ---------- */
