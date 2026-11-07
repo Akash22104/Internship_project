@@ -382,6 +382,184 @@ class TicketTriageTests(SimpleTestCase):
         self.assertIn("manual review", result["reason"].lower())
 
 
+class TicketTriageModelReplyTests(SimpleTestCase):
+    """The triage model's reply is parsed tolerantly; bad replies fall back to keyword triage."""
+
+    def _triage(self, reply=None, error=None, summary="My laptop screen flickers constantly."):
+        from .triage import triage_ticket
+
+        llm = Mock()
+        if error:
+            llm.invoke.side_effect = error
+        else:
+            llm.invoke.return_value.content = reply
+        helpdesk = ModuleType("agents.it_helpdesk_agent")
+        helpdesk.answer = Mock(return_value=Mock(answer="Restart the display driver.", sources=[]))
+
+        import agents
+
+        with patch("chat.triage.GROQ_API_KEY", "test-key"), patch(
+            "chat.triage.get_llm", return_value=llm
+        ), patch.dict(sys.modules, {"agents.it_helpdesk_agent": helpdesk}), patch.object(
+            agents, "it_helpdesk_agent", helpdesk, create=True
+        ):
+            return triage_ticket(summary)
+
+    def test_fenced_json_reply_is_used(self):
+        reply = (
+            "Here is the classification:\n```json\n"
+            '{"category": "hardware", "priority": "high", "confidence": 0.9, "reason": "Screen fault.",'
+            ' "details": {"affected_service": "laptop", "symptoms": "flicker", "impact": "cannot work"}}\n```'
+        )
+        result = self._triage(reply)
+
+        self.assertEqual(result["category"], "hardware")
+        self.assertEqual(result["recommended_priority"], "high")
+        self.assertEqual(result["confidence"], 0.9)
+        self.assertEqual(result["reason"], "Screen fault.")
+        self.assertEqual(result["details"]["impact"], "cannot work")
+
+    def test_labels_are_normalised_and_bad_confidence_keeps_labels(self):
+        result = self._triage('{"category": " Network ", "priority": "URGENT", "confidence": "very"}')
+
+        self.assertEqual(result["category"], "network")
+        self.assertEqual(result["recommended_priority"], "urgent")
+        self.assertEqual(result["confidence"], 0.35)
+
+    def test_invalid_category_falls_back_to_keywords(self):
+        with self.assertLogs("chat.triage", level="WARNING") as logs:
+            result = self._triage('{"category": "printers", "priority": "high", "confidence": 0.8}')
+
+        self.assertEqual(result["category"], "hardware")  # keyword fallback: "laptop"
+        self.assertEqual(result["reason"], "Keyword-based fallback triage; please review.")
+        self.assertIn("invalid category", logs.output[0])
+
+    def test_non_json_reply_falls_back_and_is_logged(self):
+        with self.assertLogs("chat.triage", level="WARNING") as logs:
+            result = self._triage("Sorry, I can't classify that.")
+
+        self.assertEqual(result["category"], "hardware")
+        self.assertIn("no JSON object", logs.output[0])
+
+    def test_provider_error_falls_back_and_is_logged(self):
+        with self.assertLogs("chat.triage", level="WARNING") as logs:
+            result = self._triage(error=RuntimeError("provider down"))
+
+        self.assertEqual(result["category"], "hardware")
+        self.assertEqual(result["confidence"], 0.35)
+        self.assertIn("model call failed", logs.output[0])
+
+    def test_runbook_only_included_when_grounded_in_a_source(self):
+        result = self._triage('{"category": "hardware", "priority": "normal", "confidence": 0.7}')
+
+        self.assertEqual(result["suggested_resolution"], "")  # helpdesk agent returned no sources
+
+
+class LlmJsonParsingTests(SimpleTestCase):
+    def test_extracts_plain_fenced_and_embedded_objects(self):
+        from agents.llm_parsing import extract_json_object
+
+        self.assertEqual(extract_json_object('{"a": 1}'), {"a": 1})
+        self.assertEqual(extract_json_object('```json\n{"a": 1}\n```'), {"a": 1})
+        self.assertEqual(extract_json_object('```\n{"a": 1}\n```'), {"a": 1})
+        self.assertEqual(extract_json_object('Sure! {"a": {"b": 2}} Hope that helps {:)}'), {"a": {"b": 2}})
+
+    def test_returns_none_without_an_object(self):
+        from agents.llm_parsing import extract_json_object
+
+        for reply in ("no json here", "[1, 2, 3]", "{broken", "", None):
+            self.assertIsNone(extract_json_object(reply), reply)
+
+
+class RouteDecisionParsingTests(SimpleTestCase):
+    AGENTS = {"hr_policy": None, "it_helpdesk": None, "general_assistant": None, "it_ticket": None}
+
+    def _parse(self, reply, question="original question"):
+        from agents.llm_parsing import parse_route_decision
+
+        return parse_route_decision(reply, question, self.AGENTS, "general_assistant", exclusive_agent="it_ticket")
+
+    def test_valid_reply_gives_rewritten_question_and_route(self):
+        reply = '```json\n{"question": "\\"How many leave days do I get?\\"", "agents": ["hr_policy", "it_helpdesk"]}\n```'
+        self.assertEqual(self._parse(reply), ("How many leave days do I get?", ["hr_policy", "it_helpdesk"]))
+
+    def test_unknown_duplicate_and_malformed_agents_are_dropped(self):
+        reply = '{"question": "q", "agents": ["hr_policy", "finance", {"name": "x"}, ["y"], "hr_policy"]}'
+        self.assertEqual(self._parse(reply), ("q", ["hr_policy"]))
+
+    def test_single_agent_string_is_accepted(self):
+        self.assertEqual(self._parse('{"agents": "it_helpdesk"}'), ("original question", ["it_helpdesk"]))
+
+    def test_garbage_falls_back_to_general_assistant_and_original_question(self):
+        for reply in ("I think HR should answer this.", '{"question": 42, "agents": null}', '{"agents": []}'):
+            self.assertEqual(self._parse(reply), ("original question", ["general_assistant"]), reply)
+
+    def test_ticket_route_is_exclusive(self):
+        self.assertEqual(
+            self._parse('{"question": "Raise a ticket", "agents": ["it_helpdesk", "it_ticket"]}'),
+            ("Raise a ticket", ["it_ticket"]),
+        )
+
+
+class ContextExpansionTests(SimpleTestCase):
+    """Child hits become LLM context: small parents whole, large parents as merged windows."""
+
+    def _expand(self, hits, parents, window=10, full_threshold=50):
+        from langchain_core.documents import Document
+
+        from agents import rag_base
+
+        scored = [(Document(page_content=text, metadata=meta), prob) for text, meta, prob in hits]
+        with patch.object(rag_base, "WINDOW_CHARS", window), patch.object(rag_base, "PARENT_FULL_THRESHOLD", full_threshold):
+            return rag_base._expand_to_context(scored, parents)
+
+    def test_small_parent_is_sent_whole_once_with_best_score(self):
+        parents = {"p1": {"source": "leave.md", "text": "Short leave policy text."}}
+        hits = [
+            ("leave", {"parent_id": "p1", "start": 6, "end": 11}, 0.6),
+            ("policy", {"parent_id": "p1", "start": 12, "end": 18}, 0.9),
+        ]
+        self.assertEqual(
+            self._expand(hits, parents), [{"source": "leave.md", "text": "Short leave policy text.", "score": 0.9}]
+        )
+
+    def test_large_parent_overlapping_windows_merge_and_distant_ones_are_joined(self):
+        text = "".join(chr(ord("a") + i % 26) for i in range(200))
+        parents = {"p1": {"source": "vpn.md", "text": text}}
+        hits = [
+            ("x", {"parent_id": "p1", "start": 20, "end": 25}, 0.8),
+            ("x", {"parent_id": "p1", "start": 30, "end": 35}, 0.7),  # overlaps the first window
+            ("x", {"parent_id": "p1", "start": 150, "end": 155}, 0.5),  # far away
+        ]
+        (unit,) = self._expand(hits, parents)
+
+        self.assertEqual(unit["text"], f"{text[10:45]} [...] {text[140:165]}")
+        self.assertEqual(unit["score"], 0.8)
+
+    def test_windows_are_clamped_to_parent_bounds(self):
+        text = "x" * 60 + "END"
+        parents = {"p1": {"source": "a.md", "text": text}}
+        (unit,) = self._expand([("x", {"parent_id": "p1", "start": 0, "end": 2}, 0.5),
+                                ("E", {"parent_id": "p1", "start": 60, "end": 63}, 0.5)], parents)
+        self.assertEqual(unit["text"], f"{text[0:12]} [...] {text[50:63]}")
+
+    def test_legacy_chunks_pass_through_and_results_sort_by_score(self):
+        parents = {"p1": {"source": "a.md", "text": "Parent text."}}
+        hits = [
+            ("legacy chunk", {"source": "old.md"}, 0.95),
+            ("Parent", {"parent_id": "p1", "start": 0, "end": 6}, 0.4),
+            ("orphan", {"parent_id": "missing", "source": "gone.md"}, None),
+        ]
+        self.assertEqual(
+            self._expand(hits, parents),
+            [
+                {"source": "old.md", "text": "legacy chunk", "score": 0.95},
+                {"source": "a.md", "text": "Parent text.", "score": 0.4},
+                {"source": "gone.md", "text": "orphan"},
+            ],
+        )
+
+
 JPEG_CAPTURE = "data:image/jpeg;base64," + __import__("base64").b64encode(b"\xff\xd8\xff" + b"0" * 64).decode()
 
 

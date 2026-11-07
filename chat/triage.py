@@ -1,8 +1,25 @@
 """Explainable, failure-tolerant IT ticket triage."""
 
-import json
+import logging
 
+from agents.llm_parsing import extract_json_object
 from config import GROQ_API_KEY, ORCHESTRATOR_MODEL, get_llm
+
+logger = logging.getLogger(__name__)
+
+CATEGORIES = {"account", "network", "hardware", "software", "other"}
+PRIORITIES = {"low", "normal", "high", "urgent"}
+
+
+def _confidence(value) -> float | None:
+    """A 0..1 confidence, or None when the model returned something unusable."""
+    if isinstance(value, bool):
+        return None
+    try:
+        confidence = float(value)
+    except (TypeError, ValueError):
+        return None
+    return confidence if 0 <= confidence <= 1 else None
 
 
 def _clean_text(value, default: str = "", max_length: int = 500) -> str:
@@ -59,30 +76,38 @@ def triage_ticket(summary: str) -> dict:
         )
         try:
             response = get_llm(ORCHESTRATOR_MODEL).invoke(prompt)
-            parsed = json.loads(response.content)
-            if not isinstance(parsed, dict):
-                return result
+        except Exception:
+            logger.warning("Ticket triage model call failed; using keyword fallback", exc_info=True)
+            response = None
 
+        parsed = extract_json_object(response.content) if response is not None else None
+        if response is not None and parsed is None:
+            logger.warning("Ticket triage reply contained no JSON object; using keyword fallback")
+        if parsed is not None:
             category = parsed.get("category")
             priority = parsed.get("priority")
-            confidence = float(parsed.get("confidence", 0) or 0)
-            reason = _clean_text(parsed.get("reason", ""), "Classified by the ticket triage model.")
-            details = parsed.get("details", {})
-            if category in {"account", "network", "hardware", "software", "other"} and priority in {
-                "low", "normal", "high", "urgent"
-            } and 0 <= confidence <= 1:
+            category = category.strip().lower() if isinstance(category, str) else category
+            priority = priority.strip().lower() if isinstance(priority, str) else priority
+            if category in CATEGORIES and priority in PRIORITIES:
+                confidence = _confidence(parsed.get("confidence"))
+                details = parsed.get("details")
                 result.update(
                     category=category,
                     recommended_priority=priority,
-                    confidence=confidence,
-                    reason=reason,
+                    # A missing/invalid confidence keeps the valid labels but is reported as
+                    # low (same as keyword triage) so staff still review it.
+                    confidence=confidence if confidence is not None else 0.35,
+                    reason=_clean_text(parsed.get("reason"), "Classified by the ticket triage model."),
                     details={
                         key: _clean_text(details.get(key, ""))
                         for key in ("affected_service", "symptoms", "impact")
                     } if isinstance(details, dict) else result["details"],
                 )
-        except Exception:
-            pass
+            else:
+                logger.warning(
+                    "Ticket triage reply had invalid category/priority (%r, %r); using keyword fallback",
+                    category, priority,
+                )
 
     # Runbook advice must be grounded in a retrieved IT document, never generated as a free-form guess.
     if GROQ_API_KEY and clean_summary:
@@ -93,5 +118,5 @@ def triage_ticket(summary: str) -> dict:
             if getattr(answer, "sources", None):
                 result["suggested_resolution"] = _clean_text(answer.answer, "", 4000)
         except Exception:
-            pass
+            logger.warning("Runbook suggestion for ticket triage failed", exc_info=True)
     return result

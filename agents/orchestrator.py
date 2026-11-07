@@ -6,8 +6,6 @@ Run interactively with: `python -m agents.orchestrator` (drops into a multi-turn
 `python -m agents.orchestrator "How do I reset my VPN password?"` for one-shot mode.
 """
 
-import json
-import re
 import time
 from concurrent.futures import ThreadPoolExecutor
 from typing import TypedDict
@@ -24,6 +22,7 @@ from agents import (
     semantic_cache,
     tech_docs_agent,
 )
+from agents.llm_parsing import parse_route_decision
 from agents.rag_base import AgentResult
 from ingestion import kb_version
 from ingestion.kb_topics import domain_topics
@@ -137,22 +136,10 @@ question is a greeting, thanks, or small talk (e.g. "hi", "thanks"), keep it unc
 route it to general_assistant."""
 
     response = _classifier_llm.invoke(prompt)
-    standalone = state["question"]
-    route: list[str] = []
-    match = re.search(r"\{.*\}", response.content, re.DOTALL)
-    if match:
-        try:
-            parsed = json.loads(match.group())
-            standalone = (parsed.get("question") or "").strip().strip('"') or state["question"]
-            route = [name for name in parsed.get("agents", []) if name in AGENT_REGISTRY]
-        except json.JSONDecodeError:
-            pass
-
-    if not route:
-        route = [FALLBACK_AGENT]
-    if "it_ticket" in route:
-        route = ["it_ticket"]  # ticket creation is exclusive — never mixed with other agents
-
+    # Ticket creation is exclusive — never mixed with other agents.
+    standalone, route = parse_route_decision(
+        response.content, state["question"], AGENT_REGISTRY, FALLBACK_AGENT, exclusive_agent="it_ticket"
+    )
     return {**state, "standalone_question": standalone, "route": route}
 
 
