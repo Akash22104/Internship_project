@@ -13,7 +13,7 @@
       "recall@4": 97.6,
       "recall@8": 98.8,
       "mrr@4": 0.939,
-      "latency_ms": 6.4
+      "latency_ms": 5.7
     },
     {
       "config": "bm25",
@@ -31,7 +31,7 @@
       "recall@4": 97.6,
       "recall@8": 100.0,
       "mrr@4": 0.923,
-      "latency_ms": 5.4
+      "latency_ms": 5.6
     },
     {
       "config": "vector+rerank",
@@ -40,7 +40,7 @@
       "recall@4": 100.0,
       "recall@8": 100.0,
       "mrr@4": 0.976,
-      "latency_ms": 27.1
+      "latency_ms": 40.3
     },
     {
       "config": "hybrid+rerank",
@@ -49,7 +49,7 @@
       "recall@4": 100.0,
       "recall@8": 100.0,
       "mrr@4": 0.976,
-      "latency_ms": 25.2
+      "latency_ms": 40.3
     }
   ],
   "context": [

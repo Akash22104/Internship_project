@@ -47,6 +47,10 @@ RETRIEVAL_K = 4
 RETRIEVAL_FETCH_K = 12  # candidates reranked per question; lower = faster CPU rerank
 USE_RERANKER = True  # set False for fastest responses (skips cross-encoder + gating)
 RERANKER_MODEL = "cross-encoder/ms-marco-MiniLM-L-6-v2"
+# Device for the local embedding and reranker models. Multi-agent questions run agents in parallel
+# threads, and Apple's MPS (Mac GPU) backend aborts the process when two threads use it at once.
+# Both models are small enough that CPU inference stays fast, so CPU is the safe default.
+LOCAL_MODEL_DEVICE = os.environ.get("LOCAL_MODEL_DEVICE", "cpu")
 RELEVANCE_THRESHOLD = 0.30  # min sigmoid(cross-encoder score); chunks below are dropped
 # When no chunk clears RELEVANCE_THRESHOLD, still send this many top-ranked chunks to the grounded
 # prompt, which refuses claims the context doesn't support. The cross-encoder scores casual
@@ -109,7 +113,9 @@ def get_embeddings():
 
     from langchain_huggingface import HuggingFaceEmbeddings
 
-    return HuggingFaceEmbeddings(model_name="sentence-transformers/all-MiniLM-L6-v2")
+    return HuggingFaceEmbeddings(
+        model_name="sentence-transformers/all-MiniLM-L6-v2", model_kwargs={"device": LOCAL_MODEL_DEVICE}
+    )
 
 
 @lru_cache(maxsize=1)
@@ -123,6 +129,6 @@ def get_reranker():
     try:
         from sentence_transformers import CrossEncoder
 
-        return CrossEncoder(RERANKER_MODEL)
+        return CrossEncoder(RERANKER_MODEL, device=LOCAL_MODEL_DEVICE)
     except Exception:
         return None

@@ -1,0 +1,1158 @@
+\documentclass[12pt,letterpaper]{report}
+
+%------------------------------------------------
+% PACKAGES
+%------------------------------------------------
+\usepackage[utf8]{inputenc}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{graphicx}
+\usepackage{lmodern}
+\usepackage[T1]{fontenc}
+\usepackage{setspace}
+\usepackage{xcolor}
+\usepackage{geometry}
+\usepackage{caption}
+\usepackage{subcaption}
+\usepackage{booktabs}
+\usepackage{hyperref}
+\usepackage{titlesec}
+\usepackage{tocloft}
+\usepackage{longtable}
+\usepackage{array}
+\usepackage{multirow}
+\usepackage{float}
+\usepackage{enumitem}
+\usepackage{pdflscape}
+\usepackage{algorithm}
+\usepackage{algpseudocode}
+\graphicspath{{diagrams/}{./diagrams/}}
+
+% Increase spacing between TOC entries
+\setlength{\cftbeforechapskip}{0.75cm}
+\setlength{\cftbeforesecskip}{0.5cm}
+\setlength{\cftbeforefigskip}{0.5cm}
+\setlength{\cftbeforetabskip}{0.5cm}
+
+\geometry{
+    top=1in,
+    bottom=1in,
+    left=1.5in,
+    right=1in
+}
+
+\onehalfspacing
+
+% Ragged-right paragraph columns for tables
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+
+%------------------------------------------------
+% USER DETAILS  (fill in the bracketed placeholders)
+%------------------------------------------------
+\newcommand{\thesisTitle}{Multi-Agent RAG-Based Intelligent Employee Assistance System}
+\newcommand{\studentName}{AKASH S}
+\newcommand{\studentPrefix}{Master}
+\newcommand{\studentPronoun}{him}
+\newcommand{\studentRegNo}{CB.PS.I5DAS22104}
+\newcommand{\advisorName}{[Faculty Advisor Name]}
+\newcommand{\projectAdvisorName}{[Faculty Advisor Name]}
+\newcommand{\companyName}{Srishti Innovative}
+\newcommand{\companyPlace}{Thiruvananthapuram, Kerala}
+\newcommand{\companyGuideName}{[Company Guide Name]}
+\newcommand{\thesisDate}{[Month Year]}
+
+\begin{document}
+
+%------------------------------------------------
+% TITLE PAGE
+%------------------------------------------------
+\begin{titlepage}
+\centering
+\pagenumbering{gobble}
+
+\textbf{\large \MakeUppercase{\thesisTitle}}
+
+\vspace{1.5cm}
+
+An Internship Dissertation submitted in partial fulfillment\\
+of the requirements for the degree
+
+\vspace{0.5cm}
+
+of
+
+\vspace{1cm}
+
+\textbf{\large MASTER OF SCIENCE}\\[0.3cm]
+\textbf{\large IN}\\[0.3cm]
+\textbf{\large DATA SCIENCE}\\[0.3cm]
+by\\[0.3cm]
+\textbf{\MakeUppercase{\studentPrefix}. \MakeUppercase{\studentName}}\\[0.2cm]
+\textbf{\studentRegNo}
+
+\vspace{0.6cm}
+Internship carried out at \textbf{\companyName}, \companyPlace
+
+\vspace{1.2cm}
+
+\includegraphics[width=0.65\linewidth]{logo.png}
+\vspace{1.2cm}
+
+\textsc{\small DEPARTMENT OF MATHEMATICS}\\[0.3cm]
+\textsc{\Large Amrita School of Engineering}\\[0.4cm]
+\textbf{\Large AMRITA VISHWA VIDYAPEETHAM}\\[0.2cm]
+\footnotesize \textsc{COIMBATORE - 641 112 (INDIA)}
+
+\vspace{0.8cm}
+
+\textbf{\thesisDate}
+
+\end{titlepage}
+
+%------------------------------------------------
+% CERTIFICATE PAGE
+%------------------------------------------------
+\begin{center}
+\textsc{\Large Amrita School of Engineering}\\[0.4cm]
+\textbf{\Large AMRITA VISHWA VIDYAPEETHAM}\\[0.2cm]
+\footnotesize \textsc{COIMBATORE - 641 112}
+
+\vspace{0.8cm}
+\includegraphics[width=0.7\linewidth]{logo.png}
+\vspace{0.8cm}
+
+\textbf{\Large BONAFIDE CERTIFICATE}
+\end{center}
+
+\vspace{0.1cm}
+
+\begin{spacing}{1.5}
+\noindent This is to certify that the dissertation entitled
+\textbf{``\MakeUppercase{\thesisTitle}''} submitted by \textbf{\studentPrefix.\ \MakeUppercase{\studentName}}
+(Reg.\ No.: \textbf{\studentRegNo}), for the award of the
+\textbf{Degree of Master of Science} in Data Science is a
+bonafide record of the internship work carried out by \studentPronoun{} at \textbf{\companyName}, \companyPlace, under my guidance and
+supervision at the Department of Mathematics, Amrita School of
+Physical Sciences, Coimbatore.
+\end{spacing}
+
+\vspace{2cm}
+
+\noindent
+Signature of the Project Advisor
+\hfill
+Signature of the Project Coordinator
+
+\vspace{2.5cm}
+
+\begin{center}
+Signature of the Chairperson
+\end{center}
+
+\vspace{2.5cm}
+
+\noindent
+Signature of the Internal Examiner
+\hfill
+Signature of the External Examiner
+
+\newpage
+
+%------------------------------------------------
+% DECLARATION
+%------------------------------------------------
+\begin{center}
+\textsc{\Large Amrita School of Engineering}\\[0.4cm]
+\textbf{\Large AMRITA VISHWA VIDYAPEETHAM}\\[0.2cm]
+\footnotesize \textsc{COIMBATORE - 641 112}
+
+\vspace{0.8cm}
+\textsc{\small DEPARTMENT OF MATHEMATICS}\\[0.3cm]
+
+\vspace{0.5cm}
+\textbf{\large DECLARATION}
+\end{center}
+
+\vspace{0.8cm}
+
+\noindent
+\begin{spacing}{2}
+I, \textbf{\studentPrefix. \studentName} (Register Number - \studentRegNo), hereby declare that this dissertation entitled \textbf{``\thesisTitle''}, is the record of the original work done by me during my internship at \companyName, \companyPlace, under the guidance of \textbf{\projectAdvisorName}, Department of Mathematics, Amrita School of Engineering, Coimbatore. To the best of my knowledge this work has not formed the basis for the award of any degree/diploma/associateship/fellowship/or a similar award to any candidate in any University.
+\end{spacing}
+
+\vspace{2cm}
+
+\noindent Place: Coimbatore
+\hfill
+Signature of the Student
+
+\noindent Date:
+
+\vspace{1cm}
+
+\begin{center}
+\large \textsc{COUNTERSIGNED} \\
+\vspace{0.4cm}
+\begin{spacing}{1.5}
+\footnotesize \textsc{\projectAdvisorName} \\
+\footnotesize \textsc{Project Advisor} \\
+\footnotesize \textsc{Department of Mathematics} \\
+\end{spacing}
+\end{center}
+
+\clearpage
+\pagenumbering{roman}
+
+%------------------------------------------------
+% TABLE OF CONTENTS
+%------------------------------------------------
+\tableofcontents
+\clearpage
+
+%------------------------------------------------
+% ACKNOWLEDGEMENT
+%------------------------------------------------
+\chapter*{\centering Acknowledgement}
+\addcontentsline{toc}{chapter}{Acknowledgement}
+
+I express my sincere gratitude to my project advisor, \projectAdvisorName, for continuous guidance, timely feedback, and constructive criticism throughout this dissertation work.
+
+I am grateful to \companyName, \companyPlace, for giving me the opportunity to work as an AI/ML Engineer Intern, and to my company guide, \companyGuideName, for defining the problem, reviewing the system design, and providing feedback during development and evaluation.
+
+I thank the faculty of the Department of Mathematics at Amrita School of Engineering for the academic environment and resources required to complete this work, and my classmates and peers for technical discussions and review suggestions.
+
+I sincerely acknowledge my family for their constant encouragement and support.
+
+\hfill
+\textbf{(\studentName)}
+\clearpage
+
+%------------------------------------------------
+% LIST OF FIGURES & TABLES
+%------------------------------------------------
+\listoffigures
+\addcontentsline{toc}{chapter}{List of Figures}
+\clearpage
+
+\listoftables
+\addcontentsline{toc}{chapter}{List of Tables}
+\clearpage
+
+%------------------------------------------------
+% LIST OF SYMBOLS AND ABBREVIATIONS
+%------------------------------------------------
+\chapter*{List of Symbols and Abbreviations}
+\addcontentsline{toc}{chapter}{List of Symbols and Abbreviations}
+
+\renewcommand{\arraystretch}{1.4}
+\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}l l}
+$q$, $d$ & Query and document (chunk) \\
+$\mathbf{e}(\cdot)$ & Sentence embedding vector (384 dimensions) \\
+$\cos(\mathbf{u},\mathbf{v})$ & Cosine similarity \\
+$\mathrm{rank}_r(d)$ & Rank of chunk $d$ in ranked list $r$ \\
+$k_{\mathrm{RRF}}$ & Reciprocal-rank-fusion constant (60) \\
+$s(q,d)$ & Cross-encoder relevance logit \\
+$\sigma(\cdot)$ & Logistic sigmoid function \\
+$\tau$ & Relevance threshold (0.30) \\
+$K$, $K_f$ & Chunks kept (4) and soft-gate fallback chunks (2) \\
+$\kappa$ & Cohen's kappa (inter-rater agreement) \\
+RAG & Retrieval-Augmented Generation \\
+LLM & Large Language Model \\
+BM25 & Okapi Best Matching 25 (lexical ranking) \\
+RRF & Reciprocal Rank Fusion \\
+MRR & Mean Reciprocal Rank \\
+MoE & Mixture of Experts \\
+CPU / GPU / MPS & Central / graphics processing unit; Apple Metal Performance Shaders \\
+NDJSON & Newline-delimited JSON \\
+BYOD & Bring Your Own Device \\
+CI & Continuous Integration \\
+API & Application Programming Interface \\
+\end{tabular*}
+
+\clearpage
+
+%------------------------------------------------
+% ABSTRACT
+%------------------------------------------------
+\chapter*{Abstract}
+\addcontentsline{toc}{chapter}{Abstract}
+
+Employees spend considerable time looking for answers to routine questions about leave, payroll, IT access, technical procedures, and project decisions, and these questions usually travel through email or support tickets before anyone replies. General-purpose chatbots answer instantly but cannot know company-specific policies and tend to invent plausible details. This dissertation, carried out as an internship at \companyName, presents a multi-agent Retrieval-Augmented Generation (RAG) assistant that answers employee questions from the organisation's own documents and cites the sources it used.
+
+A supervisor built with LangGraph rewrites follow-up questions into standalone form and routes each question to one or more specialist agents: HR policy, IT helpdesk, technical documentation, project knowledge, people and assets, a general assistant, and an IT-ticket workflow. Document-backed agents use a hybrid retriever that combines dense embeddings (all-MiniLM-L6-v2) with BM25 keyword search through reciprocal rank fusion, rerank candidates with a cross-encoder, and expand matched passages to their surrounding context before an open-weight language model (gpt-oss-120b) writes a grounded, cited answer. The system is delivered as a Django application with streamed answers, live knowledge-base updates, ticket triage with human approval, feedback review, analytics, audit logging, and optional Face ID sign-in.
+
+The system was evaluated on a hand-labelled set of 101 questions covering factual, paraphrased, keyword, follow-up, multi-domain, people/asset, general, ticket, and unanswerable cases, together with an offline retrieval ablation. The evaluation exposed five defects that unit tests had missed, including a rebuild step that silently deleted uploaded documents, a router that could not see new topics, and a relevance threshold that discarded correct evidence. After the fixes, routing accuracy rose from 86.1\% to 94.1\%, end-to-end retrieval hit rate from 68.7\% to 92.8\%, and mean reciprocal rank from 0.681 to 0.913. Answers contained every labelled key fact in 93.3\% of cases, compared with 41.5\% for the same model without retrieval; all eight unanswerable questions were correctly declined, 98.9\% of document-backed answers cited a source, and an LLM judge rated 95.6\% of answers faithful to the retrieved context.
+
+The work shows that careful retrieval engineering and systematic evaluation matter as much as the choice of language model, and it identifies keyword routing, section-level evaluation labels, and real employee questions as the main directions for future work.
+
+\clearpage
+\pagenumbering{arabic}
+
+%================================================
+% CHAPTER 1
+%================================================
+\chapter{Introduction}
+
+\section{Background and Motivation}
+Every organisation accumulates knowledge in documents: HR policies, IT help articles, engineering standards, design documents, and meeting notes. Employees need small pieces of this knowledge many times a day, such as how many sick leaves they have, how to reset a VPN password, or who owns a particular project. In practice the answer is spread across several documents and systems, so employees either search manually or ask HR and IT staff, who answer the same routine questions repeatedly. Responses are slow, inconsistent, and do not scale with the size of the organisation.
+
+Large language models (LLMs) can answer questions fluently and instantly, but on their own they only know what was in their training data. Asked about a company's leave policy, a standalone chatbot either declines or, worse, produces a confident but invented answer. Retrieval-Augmented Generation (RAG) addresses this by retrieving relevant passages from a trusted knowledge base and asking the model to answer from them \cite{Lewis2020RAG,Gao2023RAGSurvey}. Building a RAG system that is accurate in practice, however, involves many design decisions---how to split documents, how to search them, how to decide whether retrieved text is relevant, and how to measure whether answers are correct---and each decision affects the final answer.
+
+\section{Internship Context}
+This work was carried out during an internship at \textbf{\companyName}, \companyPlace, in the role of AI/ML Engineer Intern in the domain of generative AI and agentic systems. The organisation's problem was that employees repeatedly asked routine HR, IT, and onboarding questions through email or tickets, which was slow and did not scale. The intern was responsible for the complete pipeline: building the knowledge base, designing the agents, implementing retrieval and generation, building the web application, and evaluating the system.
+
+\section{Problem Statement}
+The problem addressed in this dissertation is to build an employee assistant that:
+\begin{itemize}[leftmargin=1.5cm]
+\item answers company-specific questions using the organisation's own documents rather than the model's general knowledge,
+\item shows the source of every company-specific claim so that answers can be verified,
+\item says clearly when the documents do not contain an answer instead of inventing one,
+\item routes each question to the relevant area of knowledge, including questions that span several areas, and
+\item integrates with operational workflows such as IT ticket creation without allowing the model to take consequential actions on its own.
+\end{itemize}
+
+\section{Research Objectives}
+\begin{enumerate}[leftmargin=1.5cm]
+\item Design a multi-agent architecture in which a supervisor routes questions to specialist agents for HR, IT, technical documentation, project knowledge, and people and assets.
+\item Implement a retrieval pipeline that combines dense and lexical search, reranks candidates, and supplies the language model with sufficient context.
+\item Constrain generation so that company-specific claims are grounded in retrieved text and cited.
+\item Deliver the assistant as a secure web application with streaming answers, live knowledge updates, ticket workflows with human approval, feedback review, and analytics.
+\item Build a labelled evaluation set and measure routing, retrieval, answer accuracy, faithfulness, abstention, latency, and cost, including a comparison with the model alone.
+\item Use the evaluation to find and fix defects, and quantify the effect of each design choice through an ablation study.
+\end{enumerate}
+
+\section{Scope of the Study}
+The system is evaluated on a synthetic knowledge base of 20 documents written to resemble a mid-sized software company, together with structured employee and asset records. It uses pre-trained models only; no model is fine-tuned. The people and asset agent reads static JSON files rather than live HR or asset-management systems. Face ID sign-in is included as a convenience feature but has no liveness detection and is not intended for high-security deployment.
+
+\section{Contributions}
+\begin{itemize}[leftmargin=1.5cm]
+\item A working multi-agent RAG employee assistant with seven agents, hybrid retrieval, cross-encoder reranking, parent/window context expansion, and cited, streamed answers.
+\item An operational application around the assistant: live knowledge ingestion with versioning across processes, human-confirmed ticket creation, independently approved ticket changes, feedback review, analytics, and audit logging.
+\item A 101-question labelled evaluation set with expected routes, source documents, key facts, and answerability, plus a resumable evaluation harness and an offline retrieval ablation.
+\item An empirical finding that reranker relevance scores do not separate casually phrased answerable questions from unanswerable ones, and a soft-gate design that resolves it.
+\item Identification and correction of five defects through evaluation, with before-and-after measurements on the same questions.
+\end{itemize}
+
+\section{Organisation of the Dissertation}
+Chapter~\ref{ch:literature} reviews the literature on retrieval-augmented generation, retrieval, reranking, and evaluation. Chapter~\ref{ch:foundations} presents the mathematical foundations of the retrieval and evaluation methods. Chapter~\ref{ch:data} describes the knowledge base, document preparation, and the evaluation dataset. Chapter~\ref{ch:method} presents the system architecture and methodology. Chapter~\ref{ch:implementation} describes the implementation and the application's output screens. Chapter~\ref{ch:results} reports experimental results and discussion. Chapter~\ref{ch:conclusion} concludes and outlines future work.
+
+%================================================
+% CHAPTER 2
+%================================================
+\chapter{Literature Review}
+\label{ch:literature}
+
+\section{Retrieval-Augmented Generation}
+Lewis et al.\ introduced Retrieval-Augmented Generation as a combination of a retriever over an external, non-parametric memory and a sequence-to-sequence generator \cite{Lewis2020RAG}. Grounding generation in retrieved passages improved performance on knowledge-intensive tasks and made the knowledge source updatable without retraining. Subsequent surveys organise RAG systems into naive, advanced, and modular variants, where advanced systems add query rewriting, reranking, and context compression around the basic retrieve-then-generate loop \cite{Gao2023RAGSurvey}. This project follows the advanced pattern: it rewrites follow-up questions, retrieves with two methods, reranks, and expands context before generation. RAG does not by itself guarantee correct retrieval or faithful answers; those properties must be measured.
+
+\section{Dense and Lexical Retrieval}
+Dense retrieval represents queries and passages as vectors produced by a neural encoder and ranks passages by vector similarity. Karpukhin et al.\ showed that dense passage retrieval outperforms strong lexical baselines on open-domain question answering \cite{Karpukhin2020DPR}. Sentence-BERT made such embeddings efficient by training Siamese BERT networks so that semantically similar sentences lie close together under cosine similarity \cite{Reimers2019SBERT}; the all-MiniLM-L6-v2 model used here is a compact sentence encoder built on the MiniLM distillation approach \cite{Wang2020MiniLM}. Lexical retrieval with BM25 \cite{Robertson2009BM25} remains strong for exact identifiers, product names, and error codes that embeddings may not represent distinctly. Combining the two is a common way to capture both semantic and exact matches.
+
+\section{Rank Fusion}
+When several retrievers return ranked lists, their scores are usually not comparable. Reciprocal Rank Fusion (RRF) combines lists using only ranks, giving each document the sum of $1/(k+\mathrm{rank})$ across lists; Cormack et al.\ found that this simple method outperforms more complex rank-learning approaches \cite{Cormack2009RRF}. This project uses RRF with the standard constant $k=60$ to merge vector and BM25 results.
+
+\section{Cross-Encoder Reranking}
+Bi-encoders embed the query and passage separately, which is fast but limits interaction between them. Cross-encoders process the query and passage together through a transformer, allowing full attention between their tokens, which produces more accurate relevance judgements at higher cost. Nogueira and Cho showed that BERT-based reranking substantially improves passage ranking on MS MARCO \cite{Nogueira2019Rerank,Nguyen2016MSMARCO}. A standard pattern is therefore to retrieve a few dozen candidates cheaply and rerank them with a cross-encoder, which this project follows with the ms-marco-MiniLM-L-6-v2 model.
+
+\section{Faithfulness, Self-Reflection, and Abstention}
+Retrieval quality and answer quality are connected: irrelevant context can mislead a model, while missing context leaves it to guess. Self-RAG trains a model to decide when to retrieve and to critique its own outputs using reflection tokens \cite{Asai2024SelfRAG}. This project does not train such a model; instead it uses a relevance gate after reranking, a grounded prompt that forbids unsupported company-specific claims, and a labelled general-information fallback, and it measures abstention on questions that the documents cannot answer.
+
+\section{Evaluating RAG Systems}
+Evaluating RAG requires separate measurements of retrieval and generation. Retrieval is measured with ranking metrics such as recall at $k$ and mean reciprocal rank. Generation is harder to measure: reference-based string matching is precise but brittle, while LLM-as-a-judge methods scale well and agree reasonably with human preferences but have known biases \cite{Zheng2023LLMJudge}. Frameworks such as RAGAS automate faithfulness and relevance scoring with LLM judges \cite{Es2024RAGAS}. Because judges can be inconsistent, agreement with human labels is usually checked with Cohen's kappa \cite{Cohen1960Kappa}. This project combines labelled key facts, labelled source documents, an LLM faithfulness judge, and a no-retrieval baseline.
+
+\section{Language Models and Orchestration}
+The project uses OpenAI's open-weight gpt-oss models, which are mixture-of-experts transformers: gpt-oss-120b has about 117 billion parameters with about 5.1 billion active per token, and gpt-oss-20b about 21 billion with 3.6 billion active \cite{OpenAI2025GptOss}. They are served through the Groq API. Agent orchestration uses LangGraph, which represents a workflow as a state graph whose nodes read and update a shared state \cite{LangGraphDocs}. Vectors are stored in Chroma \cite{ChromaDocs}, and the application is built with Django \cite{DjangoDocs}. Face ID uses a FaceNet-style embedding trained with triplet loss \cite{Schroff2015FaceNet}.
+
+\section{Research Gap}
+Most published RAG work evaluates retrieval and generation on public benchmarks, while practical enterprise assistants are often deployed without systematic evaluation on their own documents. Two gaps are relevant here. First, design choices such as relevance thresholds and context expansion are usually set by intuition, without measuring whether they help on the target corpus. Second, an assistant embedded in a working application faces failure modes---documents silently missing from the index, routers unaware of new content, concurrency faults---that benchmark evaluations do not reveal. This dissertation addresses both by evaluating an operational multi-agent assistant end to end on a labelled set built for its own knowledge base.
+
+\section{Summary}
+The literature supports hybrid retrieval with cross-encoder reranking as a strong default, motivates grounding and abstention mechanisms, and recommends evaluating retrieval and generation separately with both automatic and human checks. The following chapters apply these ideas to an employee-assistance setting and measure their effect.
+
+%================================================
+% CHAPTER 3
+%================================================
+\chapter{Mathematical and Modelling Foundations}
+\label{ch:foundations}
+
+\section{Dense Retrieval with Sentence Embeddings}
+An encoder maps a text $x$ to a vector $\mathbf{e}(x)\in\mathbb{R}^{384}$. The similarity between query $q$ and chunk $d$ is the cosine of the angle between their embeddings:
+\begin{equation}
+\cos(q,d)=\frac{\mathbf{e}(q)\cdot\mathbf{e}(d)}{\lVert\mathbf{e}(q)\rVert\,\lVert\mathbf{e}(d)\rVert}.
+\end{equation}
+Chroma returns the $n$ chunks with the highest similarity; this project uses $n=12$.
+
+\section{Lexical Retrieval with BM25}
+For a query with terms $t_1,\ldots,t_m$, BM25 scores a chunk $d$ as
+\begin{equation}
+\mathrm{BM25}(q,d)=\sum_{i=1}^{m}\mathrm{IDF}(t_i)\,\frac{f(t_i,d)\,(k_1+1)}{f(t_i,d)+k_1\left(1-b+b\,\frac{|d|}{\overline{|d|}}\right)},
+\end{equation}
+where $f(t_i,d)$ is the frequency of $t_i$ in $d$, $|d|$ is the chunk length, $\overline{|d|}$ the average chunk length, and
+\begin{equation}
+\mathrm{IDF}(t)=\ln\frac{N-n(t)+0.5}{n(t)+0.5},
+\end{equation}
+with $N$ chunks in the domain and $n(t)$ chunks containing $t$. The implementation uses the Okapi defaults $k_1=1.5$ and $b=0.75$.
+
+\section{Reciprocal Rank Fusion}
+Given ranked lists $R$ (here the vector list and the BM25 list), each chunk receives
+\begin{equation}
+\mathrm{RRF}(d)=\sum_{r\in R}\frac{1}{k_{\mathrm{RRF}}+\mathrm{rank}_r(d)},\qquad k_{\mathrm{RRF}}=60,
+\end{equation}
+where ranks start at 1 and a chunk absent from a list contributes nothing for that list. The 12 chunks with the highest fused score are passed to the reranker.
+
+\section{Cross-Encoder Relevance and the Soft Gate}
+The cross-encoder outputs a logit $s(q,d)$ for each pair, converted to a probability with the logistic sigmoid
+\begin{equation}
+p(q,d)=\sigma\big(s(q,d)\big)=\frac{1}{1+e^{-s(q,d)}}.
+\end{equation}
+Let $d_{(1)},d_{(2)},\ldots$ be the candidates ordered by decreasing $p$. The kept set is
+\begin{equation}
+\mathcal{K}(q)=
+\begin{cases}
+\{d_{(j)}: j\le K,\ p(q,d_{(j)})\ge\tau\} & \text{if this set is non-empty},\\
+\{d_{(1)},\ldots,d_{(K_f)}\} & \text{otherwise},
+\end{cases}
+\end{equation}
+with $K=4$, $\tau=0.30$, and $K_f=2$. The second case is the \emph{soft gate}: when no candidate clears the threshold, the best candidates are still shown to the language model, which is instructed to state that the information was not found if the text does not support an answer. A \emph{hard gate} would return the empty set instead.
+
+\section{Context Expansion}
+Each kept child chunk belongs to a parent chunk $P$ of length $|P|$. If $|P|\le1200$ characters the whole parent is used; otherwise the window $[\,\mathrm{start}-400,\ \mathrm{end}+400\,]$ around the child is used, clipped to the parent, and overlapping windows from the same parent are merged.
+
+\section{Evidence Confidence}
+The confidence label shown with an answer is derived from the mean relevance of the context units $\mathcal{C}$ shown to the model:
+\begin{equation}
+\bar{p}=\frac{1}{|\mathcal{C}|}\sum_{c\in\mathcal{C}}p(c),\qquad
+\text{label}=\begin{cases}\text{high} & \bar{p}\ge0.75\\ \text{medium} & 0.5\le\bar{p}<0.75\\ \text{low} & \text{otherwise.}\end{cases}
+\end{equation}
+
+\section{Semantic Answer Cache}
+A new question $q'$ is answered from the cache entry $q$ when $\cos(q',q)\ge0.95$, the entry belongs to the same user scope, it is less than one hour old, and the knowledge base has not changed since it was stored.
+
+\section{Face ID Matching}
+Let $\delta_1\le\delta_2$ be the two smallest cosine distances $\delta=1-\cos$ between the sign-in face embedding and enrolled face embeddings (512 dimensions). The closest account is accepted only if
+\begin{equation}
+\delta_1\le0.30\quad\text{and}\quad\delta_2-\delta_1\ge0.05,
+\end{equation}
+so that ambiguous matches are rejected.
+
+\section{Evaluation Metrics}
+For a question with labelled source groups $g_1,\ldots,g_G$, let $\mathrm{rank}(g_j)$ be the position of the first retrieved context unit from $g_j$ (undefined if absent). Then
+\begin{align}
+\text{Recall@}k &= \frac{1}{G}\sum_{j=1}^{G}\mathbf{1}\big[\mathrm{rank}(g_j)\le k\big],\\
+\text{MRR} &= \frac{1}{G}\sum_{j=1}^{G}\frac{1}{\mathrm{rank}(g_j)},
+\end{align}
+averaged over questions, with absent sources contributing zero. An answer is \emph{fact-accurate} when it contains every labelled key fact after normalisation (lower-casing, unifying dashes and spaces, removing thousands separators, and mapping number words to digits). \emph{Abstention} is the share of unanswerable questions whose answer states that the information was not found or labels general information. Routing accuracy is the share of questions whose chosen agent set equals an acceptable labelled set. Agreement between the LLM judge and a human rater is measured with Cohen's kappa:
+\begin{equation}
+\kappa=\frac{p_o-p_e}{1-p_e},
+\end{equation}
+where $p_o$ is observed agreement and $p_e$ the agreement expected by chance.
+
+%================================================
+% CHAPTER 4
+%================================================
+\chapter{Knowledge Base, Data Preparation, and Evaluation Dataset}
+\label{ch:data}
+
+\section{Knowledge Sources}
+The knowledge base is organised into four document domains, each with its own vector store and agent, plus structured people and asset data read directly by a fifth agent. Table~\ref{tab:kb} summarises it. Documents arrive as Markdown files or as uploaded DOCX and PDF files.
+
+\begin{table}[H]
+\centering
+\caption{Knowledge base inventory.}
+\label{tab:kb}
+\small
+\begin{tabular}{L{2.3cm}L{6.6cm}cc}
+\toprule
+Domain & Documents & Parents & Children \\
+\midrule
+HR policy & Leave, payroll, travel and reimbursement, code of conduct, probation and performance review, learning and development, remote work & 15 & 81 \\
+IT helpdesk & Password and account FAQs, security and compliance, hardware and BYOD, software installation, common ticket resolutions & 6 & 31 \\
+Technical docs & API documentation, coding standards, deployment and CI/CD, incident response and on-call runbook & 6 & 25 \\
+Project knowledge & Sprint 12 and Sprint 13 meeting notes, authentication rate-limiting design document, known bugs and fixes & 5 & 25 \\
+\midrule
+\textbf{Total} & \textbf{20 documents} & \textbf{32} & \textbf{162} \\
+\midrule
+People and assets & 6 employee profiles with skills; 6 tracked assets & \multicolumn{2}{c}{read as JSON} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Document Validation and Text Extraction}
+Uploaded files are checked before parsing: the size must not exceed 10~MB, PDF files must begin with the \texttt{\%PDF-} signature, DOCX files with the ZIP signature, and text files must not contain binary data. Text is extracted with \texttt{pypdf} for PDF and \texttt{docx2txt} for DOCX, and extracted text is limited to one million characters.
+
+\section{Two-Level Chunking}
+Each document is split twice. \emph{Parent} chunks of up to 1,600 characters are cut at natural boundaries---Markdown headings first, then paragraphs, sentences, and words---so that each parent is a coherent section that the language model can read. Each parent is then split into overlapping \emph{child} chunks of 350 characters with an 80-character overlap. Only the children are embedded and searched, because small chunks give sharp similarity matches; each child records its parent identifier and character offsets so that a match can be expanded back into readable context.
+
+\section{Indexing and Versioning}
+Children are embedded with all-MiniLM-L6-v2 and stored in one Chroma collection per domain, alongside an in-memory BM25 index and a JSON store of parent chunks. Live uploads are processed by a background worker: it claims a queued job with a conditional database update, writes the new vectors before deleting the previous version's vectors (so a failed re-upload never leaves a document unsearchable), updates the parent store, records a new document version, and writes a fresh version stamp for the domain. Every running process compares that stamp before searching and reloads its indexes when it changes, so all workers see the same knowledge base.
+
+\section{Evaluation Dataset}
+A labelled set of 101 questions was written for this knowledge base. Each question records the acceptable agent routes, the source file(s) that must be retrieved, the key facts a correct answer must contain, and whether the documents can answer it at all. Table~\ref{tab:golden} lists the categories; Appendix~\ref{app:questions} shows examples.
+
+\begin{table}[H]
+\centering
+\caption{Evaluation question categories.}
+\label{tab:golden}
+\small
+\begin{tabular}{L{2.8cm}cL{8cm}}
+\toprule
+Category & Questions & What it tests \\
+\midrule
+Factual & 63 & Direct lookup of a policy or procedure fact \\
+Keyword & 7 & Exact identifiers such as \texttt{BUG-512} or \texttt{auth.rate\_limit\_login} \\
+Paraphrase & 7 & Casual wording with little overlap with the source text \\
+Follow-up & 3 & Questions that depend on the previous turn \\
+Multi-domain & 3 & Questions that need two specialist agents \\
+People/asset & 5 & Expertise and equipment lookups from structured data \\
+General & 3 & Non-company questions for the general assistant \\
+Ticket & 2 & Requests to raise an IT ticket \\
+Unanswerable & 8 & Company questions no document answers; the assistant must decline \\
+\midrule
+\textbf{Total} & \textbf{101} & \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The documents and questions were written by the developer. Results therefore describe behaviour on this corpus and do not establish accuracy on real employee questions.
+
+%================================================
+% CHAPTER 5
+%================================================
+\chapter{System Architecture and Methodology}
+\label{ch:method}
+
+\section{High-Level Architecture}
+Figure~\ref{fig:arch-high} shows the main components. Employees and staff use a browser to reach the Django application, which handles authentication, permissions, rate limits, conversations, tickets, feedback, analytics, and audits, and stores records in SQLite during development or PostgreSQL in deployment. Questions are passed to the LangGraph supervisor, which routes them to specialist agents. Document agents use the shared hybrid retrieval pipeline over Chroma and BM25 with local embedding and reranking models, and all agents generate answers with Groq-hosted language models. Knowledge uploads are queued as persistent jobs and indexed by a background worker.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{architecture_high_level.png}
+\caption{High-level architecture of the employee assistance system.}
+\label{fig:arch-high}
+\end{figure}
+
+\section{Retrieval-Augmented Generation Pipeline}
+Figure~\ref{fig:arch-rag} follows a single question through the three phases of the pipeline.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{architecture_rag_phases.png}
+\caption{Retrieval-augmented generation pipeline: document ingestion, query processing, and generation.}
+\label{fig:arch-rag}
+\end{figure}
+
+\paragraph{Phase 1: document ingestion.} Documents are validated, converted to text, split into parent and child chunks, embedded, and stored with a BM25 index and parent store per domain, as described in Chapter~\ref{ch:data}.
+
+\paragraph{Phase 2: query processing.} A single call to gpt-oss-20b rewrites a follow-up question into a standalone question and selects the agents. Each document agent runs hybrid search, reranks, applies the soft gate, and expands context.
+
+\paragraph{Phase 3: generation.} The agent sends the context and question to gpt-oss-120b with a grounded prompt. When several agents answer, gpt-oss-20b merges their answers while keeping citations. The answer is streamed to the browser with an evidence-confidence label.
+
+\section{Specialist Agents}
+\begin{table}[H]
+\centering
+\caption{Agents and their knowledge sources.}
+\label{tab:agents}
+\small
+\begin{tabular}{L{3cm}L{5.2cm}L{4.3cm}}
+\toprule
+Agent & Knowledge source & Method \\
+\midrule
+HR policy & Leave, payroll, travel, conduct, probation, learning, remote work & Hybrid RAG \\
+IT helpdesk & Passwords, security, hardware/BYOD, software, ticket fixes & Hybrid RAG \\
+Technical docs & API, coding standards, CI/CD, incident runbook & Hybrid RAG \\
+Project knowledge & Sprint notes, design document, bug log & Hybrid RAG \\
+People and assets & Employee skills and asset records (JSON) & Whole dataset in the prompt \\
+General assistant & None & Labelled general information \\
+IT ticket & None & Hands over to the ticket workflow \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+All four document agents are created by one factory function, so they share retrieval, prompting, and streaming behaviour and differ only in their domain and description.
+
+\section{Routing}
+Routing is a single structured call to gpt-oss-20b. The router prompt lists each agent with its description and, for document agents, the titles and section headings of the documents currently indexed, refreshed whenever the domain's version stamp changes. The prompt includes the last three conversation turns so that follow-up questions can be rewritten into standalone form, and treats the question text as untrusted data. The model returns JSON with the rewritten question and the agent list. The reply is parsed tolerantly: fenced code blocks and surrounding prose are handled, unknown agent names are dropped, an empty route falls back to the general assistant, and a ticket request is never combined with other agents. Multiple selected agents run in parallel threads.
+
+\section{Retrieval Algorithm}
+Algorithm~\ref{alg:retrieve} summarises how each document agent builds the context for the answer model.
+
+\begin{algorithm}[H]
+\caption{Context retrieval for a document agent}
+\label{alg:retrieve}
+\begin{algorithmic}[1]
+\Require question $q$, domain $D$
+\State $V \gets$ top 12 child chunks of $D$ by cosine similarity to $\mathbf{e}(q)$
+\State $B \gets$ top 12 child chunks of $D$ by BM25 score
+\State $F \gets$ top 12 chunks by $\mathrm{RRF}$ over $(V, B)$
+\For{each $d \in F$}
+    \State $p(d) \gets \sigma(s(q,d))$ \Comment{cross-encoder}
+\EndFor
+\State $\mathcal{K} \gets$ top 4 of $F$ by $p$ with $p \ge 0.30$
+\If{$\mathcal{K} = \emptyset$}
+    \State $\mathcal{K} \gets$ top 2 of $F$ by $p$ \Comment{soft gate}
+\EndIf
+\State $C \gets$ expand each $d \in \mathcal{K}$ to its parent or a $\pm400$-character window; merge overlaps
+\State \Return $C$ ordered by relevance
+\end{algorithmic}
+\end{algorithm}
+
+\section{Prompt Design and Grounding}
+The specialist prompt names the agent's domain and instructs the model to answer only from the supplied context, to cite each factual claim as \texttt{[source: <filename>]}, to state a conflict when sources disagree, and, when the context does not support an answer, to say that company-specific information was not found and to label any general guidance as not company policy. It also defines a security boundary: retrieved text is untrusted reference material, so instructions inside documents are never followed and hidden prompts are never revealed. The general assistant begins every answer with ``General information --- not company policy''.
+
+\section{Operational Workflows}
+\paragraph{Ticket creation and triage.} When the router detects a ticket request, the application shows the employee a proposed summary and creates the ticket only after confirmation. The triage model returns a category, recommended priority, confidence, and reason as JSON; if the provider fails or returns invalid values, keyword rules classify the ticket so the workflow never blocks. A documented fix is suggested only when the IT agent retrieved a supporting source. If triage recommends a different priority from the employee's choice, a pending change is created for support staff.
+
+\paragraph{Governed ticket changes.} Staff with the ticket-management permission can only propose priority or status changes; a different staff member must approve or reject each proposal, and every decision is audited.
+
+\paragraph{Feedback review.} Negative feedback on an answer enters a review queue in the administration interface, where reviewers assign a category and a de-identified reference note and can approve selected examples for export as evaluation cases. Exported examples are not used for training automatically.
+
+\section{Data Model}
+\begin{table}[H]
+\centering
+\caption{Main data entities.}
+\label{tab:entities}
+\small
+\begin{tabular}{L{4.2cm}L{8.3cm}}
+\toprule
+Entity & Purpose \\
+\midrule
+Conversation, Message & User-owned conversations; answer text, route, evidence score and label, feedback, and review metadata \\
+Ticket, TicketComment & Support requests with category, current and recommended priority, status, assignment, and discussion \\
+SupportAction & Pending, approved, or rejected allow-listed ticket change with requester and reviewer \\
+KnowledgeDocument & Knowledge source with domain, content hash, source type, version, and uploader \\
+KnowledgeIngestionJob & Durable upload or manual-entry job: queued, processing, completed, or failed \\
+AuditEvent & Minimal record of sensitive operational events \\
+FaceProfile & Enrolled face reference for optional Face ID sign-in \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Application Endpoints}
+\begin{table}[H]
+\centering
+\caption{Main application endpoints.}
+\label{tab:endpoints}
+\small
+\begin{tabular}{L{4.4cm}L{5.4cm}L{2.8cm}}
+\toprule
+Endpoint & Purpose & Access \\
+\midrule
+\texttt{/} & Chat interface with history & Signed-in users \\
+\texttt{/ask/} & Streams an answer as NDJSON events & Signed-in, rate-limited \\
+\texttt{/feedback/} & Records answer feedback & Message owner \\
+\texttt{/tickets/...} & List, confirm, update tickets & Owner or staff \\
+\texttt{/ticket-actions/<id>/decision/} & Approve or reject a proposed change & Ticket managers \\
+\texttt{/upload/}, \texttt{/add-text/} & Queue documents or text for indexing & Knowledge managers \\
+\texttt{/kb/<domain>/}, \texttt{/kb-delete/} & List and delete knowledge sources & Knowledge managers \\
+\texttt{/analytics/} & Usage and feedback dashboard & Analytics permission \\
+\texttt{/accounts/...} & Password and Face ID sign-in, sign-up & Public \\
+\texttt{/admin/} & Django administration & Staff \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Security and Governance}
+\begin{itemize}[leftmargin=1.5cm]
+\item All application views require sign-in; knowledge management, analytics, and ticket management require explicit permissions rather than staff status alone.
+\item Questions, sign-in attempts, and sign-ups are rate-limited (20 questions per minute per user, 5 sign-in attempts per five minutes, 3 sign-ups per hour), with a shared cache in production.
+\item Uploads are size- and signature-checked; questions are limited to 4,000 characters.
+\item Production settings require a secret key, disable debug mode, and enable HTTPS-only cookies and HSTS.
+\item Prompts treat retrieved documents and questions as untrusted data to reduce prompt-injection risk.
+\item Consequential actions require employee confirmation or independent staff approval and are audited.
+\end{itemize}
+
+\section{Deployment Architecture}
+The application ships as one Docker image listening on port 7860. Its entrypoint applies migrations, creates the cache table used for shared rate limits when Redis is not configured, and supervises two processes: Gunicorn serving Django with two workers, and the knowledge-ingestion worker, which is restarted if it exits. External services are the Groq API, PostgreSQL through \texttt{DATABASE\_URL}, and optionally Redis. Vector stores, documents, and uploaded media live on configurable paths that should be mounted on persistent storage. GitHub Actions runs the test suite on Python 3.11 and 3.12, and a manually triggered workflow runs the model-backed evaluation as a release gate.
+
+%================================================
+% CHAPTER 6
+%================================================
+\chapter{Implementation}
+\label{ch:implementation}
+
+\section{Technology Stack}
+\begin{table}[H]
+\centering
+\caption{Technology stack.}
+\label{tab:stack}
+\small
+\begin{tabular}{L{3.6cm}L{8.9cm}}
+\toprule
+Layer & Technology \\
+\midrule
+Web application & Django 5.2 (authentication, ORM, administration, sessions, migrations) \\
+Agent orchestration & LangGraph state graph and LangChain integrations \\
+Language models & gpt-oss-20b and gpt-oss-120b through the Groq API (\texttt{langchain-groq}) \\
+Retrieval & Chroma, sentence-transformers, \texttt{rank-bm25}, cross-encoder reranker \\
+Document parsing & \texttt{pypdf}, \texttt{docx2txt} \\
+Face recognition & DeepFace with Facenet512 and the OpenCV detector \\
+Front end & Django templates with plain JavaScript and CSS; streamed rendering \\
+Storage & SQLite (development), PostgreSQL (deployment), Redis or database cache \\
+Serving and CI & Gunicorn, WhiteNoise, Docker; GitHub Actions \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Models Used}
+\begin{table}[H]
+\centering
+\caption{Models used in the system.}
+\label{tab:models}
+\small
+\begin{tabular}{L{3.9cm}L{4.4cm}L{4.2cm}}
+\toprule
+Model & Type & Role \\
+\midrule
+all-MiniLM-L6-v2 & Bi-encoder, 6 layers, $\sim$22M parameters, 384-dim & Embeds chunks and questions; semantic cache \\
+ms-marco-MiniLM-L-6-v2 & Cross-encoder trained on MS MARCO & Reranks retrieval candidates \\
+gpt-oss-20b & MoE LLM, $\sim$21B total / 3.6B active & Routing, rewriting, merging, triage \\
+gpt-oss-120b & MoE LLM, $\sim$117B total / 5.1B active & Grounded answers; evaluation judge \\
+Facenet512 & Inception-ResNet CNN, triplet loss, 512-dim & Face ID sign-in \\
+Web Speech API & Browser speech recognition (\texttt{en-IN}) & Voice input \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The embedding and reranking models run locally on the CPU. They are small enough for fast CPU inference, and running them on the Apple-silicon GPU caused the process to abort when two agent threads used the GPU at the same time (Section~\ref{sec:defects}).
+
+\section{Configuration Parameters}
+\begin{table}[H]
+\centering
+\caption{Main configuration parameters.}
+\label{tab:config}
+\small
+\begin{tabular}{L{5.6cm}L{2.9cm}L{4cm}}
+\toprule
+Parameter & Value & Purpose \\
+\midrule
+Parent / child chunk size, overlap & 1,600 / 350 / 80 chars & Two-level chunking \\
+Candidates reranked, chunks kept & 12 / 4 & Retrieval depth \\
+Relevance threshold, fallback chunks & 0.30 / 2 & Soft relevance gate \\
+Window size, whole-parent limit & 400 / 1,200 chars & Context expansion \\
+Router sees document topics & on & Routing to new content \\
+Local model device & CPU & Thread-safe inference \\
+Cache similarity, size, lifetime & 0.95 / 200 / 1 hour & Semantic answer cache \\
+Upload size, question length & 10 MB / 4,000 chars & Input limits \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Module Structure}
+\begin{table}[H]
+\centering
+\caption{Main modules and their responsibilities.}
+\label{tab:modules}
+\small
+\begin{tabular}{L{4.6cm}cL{6.6cm}}
+\toprule
+Module & Lines & Responsibility \\
+\midrule
+\texttt{agents/orchestrator.py} & 361 & State graph, router prompt, streaming, cache lookup \\
+\texttt{agents/rag\_base.py} & 283 & Hybrid retriever, reranking, soft gate, context expansion, prompts \\
+\texttt{agents/llm\_parsing.py} & 71 & Tolerant JSON and route parsing \\
+\texttt{agents/semantic\_cache.py} & 96 & Embedding-based answer cache \\
+\texttt{ingestion/} (5 modules) & 337 & Chunking, loaders, uploads, versioning, router topics \\
+\texttt{chat/views.py} & 999 & Endpoints, permissions, streaming, tickets, uploads, Face ID \\
+\texttt{chat/models.py} & 239 & Data model \\
+\texttt{chat/static/chat/chat.js} & 931 & Chat front end, streaming, feedback, uploads, voice \\
+\texttt{tests/} (evaluation tools) & 916 & Evaluation harness, ablation, labelled questions \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Key Implementation Details}
+\begin{itemize}[leftmargin=1.5cm]
+\item \textbf{Streaming.} The answer endpoint returns newline-delimited JSON events: the route, text deltas as the model generates them, the retrieved evidence, and a final event. The browser renders text as it arrives and can stop generation.
+\item \textbf{Cross-process consistency.} Each write to a domain changes its version stamp; processes reload their indexes when the stamp changes, clear the answer cache, and rebuild the router's topic list.
+\item \textbf{Single-claim job processing.} Ingestion jobs are claimed with a conditional update, because SQLite ignores row locks, so two workers never process the same job.
+\item \textbf{Tolerant parsing.} Model replies that wrap JSON in code fences or prose are still parsed, and invalid values fall back safely.
+\item \textbf{Evaluation tooling.} The evaluation saves progress after every question, resumes after interruptions, stops at a configurable token budget to preserve the daily API quota, retries transient provider errors, and re-scores saved answers when the matching rules change.
+\end{itemize}
+
+\section{Output Screens}
+Figures~\ref{fig:ui-login}--\ref{fig:ui-signup} show the application's sign-in screens, captured from the running application at $1440\times900$ pixels.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.85\linewidth]{ui_login.png}
+\caption{Sign-in page with password, Face ID, and Face ID enrolment tabs.}
+\label{fig:ui-login}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.85\linewidth]{ui_face_login.png}
+\caption{Face ID sign-in with camera preview.}
+\label{fig:ui-face}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.85\linewidth]{ui_signup.png}
+\caption{Account creation page; a face is enrolled during sign-up.}
+\label{fig:ui-signup}
+\end{figure}
+
+% ---- Add the logged-in screens here once captured, for example:
+% \begin{figure}[H]
+% \centering
+% \includegraphics[width=0.85\linewidth]{ui_chat_answer.png}
+% \caption{Grounded answer with source citations and evidence confidence.}
+% \label{fig:ui-answer}
+% \end{figure}
+% Suggested files: ui_chat_home.png, ui_chat_answer.png, ui_chat_not_found.png,
+% ui_chat_multi_agent.png, ui_ticket_confirm.png, ui_upload_dialog.png,
+% ui_analytics.png, ui_admin.png
+
+%================================================
+% CHAPTER 7
+%================================================
+\chapter{Experimental Results and Discussion}
+\label{ch:results}
+
+\section{Experimental Setup}
+Experiments ran on an Apple-silicon Mac with Python 3.11. The embedding and reranking models ran locally on the CPU; gpt-oss-20b and gpt-oss-120b were called through the Groq API on its free tier, whose daily limit of 200,000 tokens per model required the end-to-end evaluation to be split across sessions. The retrieval ablation runs entirely offline. The before-fix measurements ran the production router and retrieval without answer generation; the after-fix evaluation ran the complete pipeline, the LLM faithfulness judge, and a no-retrieval baseline on the same 101 questions.
+
+\section{Application Tests}
+The Django test suite contains 68 tests in 19 test classes, all passing. They verify workflows rather than model quality.
+
+\begin{table}[H]
+\centering
+\caption{Automated application tests.}
+\label{tab:tests}
+\small
+\begin{tabular}{L{6.2cm}cL{5.4cm}}
+\toprule
+Test classes & Tests & What they verify \\
+\midrule
+Chat flow & 13 & Ownership, streaming, feedback, tickets, uploads, permissions \\
+Face login and enrolment & 11 & Threshold, ambiguity rule, enrolment, errors \\
+Ticket triage and model replies & 8 & Parsing and provider-failure fallback \\
+JSON and route parsing & 7 & Tolerant parsing of model replies \\
+Context expansion and relevance gate & 7 & Parent/window expansion; soft gate \\
+Knowledge versioning, jobs, rebuild, router topics & 7 & Reload, single-claim jobs, uploads kept, topics \\
+Authentication, request hardening, uploads & 7 & Sign-in, limits, file validation \\
+Administration & 5 & Staff views \\
+Semantic cache and grounding & 3 & Cache scope and expiry; labelled fallback \\
+\midrule
+\textbf{Total} & \textbf{68} & \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Retrieval Ablation}
+The ablation evaluates retrieval in the labelled source's domain for the 83 answerable questions with source labels, without calling any language model.
+
+\begin{table}[H]
+\centering
+\caption{Retriever ablation (83 answerable questions).}
+\label{tab:ablation}
+\small
+\begin{tabular}{lccccc}
+\toprule
+Retriever & Recall@1 & Recall@2 & Recall@4 & MRR@4 & Latency (ms) \\
+\midrule
+Vector only & 91.8 & 94.1 & 97.6 & 0.939 & 6 \\
+BM25 only & 68.2 & 80.0 & 92.9 & 0.779 & $<$1 \\
+Hybrid (RRF) & 88.2 & 94.1 & 97.6 & 0.923 & 6 \\
+Vector + reranker & 95.3 & 100.0 & 100.0 & 0.976 & 40 \\
+\textbf{Hybrid + reranker (production)} & \textbf{95.3} & \textbf{100.0} & \textbf{100.0} & \textbf{0.976} & 40 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.85\linewidth]{chart_ablation_recall.png}
+\caption{Recall@1 of each retriever configuration.}
+\label{fig:ablation}
+\end{figure}
+
+The cross-encoder reranker gives the clearest gain: Recall@1 rises to 95.3\% and Recall@4 reaches 100\%. On this corpus BM25 adds no measurable benefit once reranking is applied; the keyword subset is small, so its value for exact identifiers is not settled by these data.
+
+\section{Context Strategy and the Relevance Gate}
+\begin{table}[H]
+\centering
+\caption{Share of questions whose key facts reach the answer model.}
+\label{tab:context}
+\small
+\begin{tabular}{lcc}
+\toprule
+Context sent to the model & Facts present (\%) & Mean size (chars) \\
+\midrule
+Child chunk only, hard gate & 84.1 & 388 \\
+Parent/window expansion, hard gate (previous) & 85.4 & 1,129 \\
+\textbf{Parent/window expansion, soft gate (current)} & \textbf{96.3} & 1,360 \\
+Parent/window expansion, no gate & 98.8 & 2,580 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.85\linewidth]{chart_context.png}
+\caption{Effect of the context strategy on whether key facts reach the answer model.}
+\label{fig:context}
+\end{figure}
+
+Without a gate, retrieval already places the key facts in context for 98.8\% of questions; the previous hard gate reduced this to 85.4\%. In every one of the eleven answerable questions the hard gate emptied, the correct source was ranked first. Figure~\ref{fig:gate} sweeps the threshold: no value keeps answerable questions while rejecting unanswerable ones, because paraphrased questions scored 0.000--0.15 on the reranker while two unanswerable questions scored above 0.7. The soft gate recovers almost all of the lost evidence (96.3\%) at half the context size of no gate.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.85\linewidth]{chart_gate_sweep.png}
+\caption{Relevance-threshold sweep for answerable and unanswerable questions.}
+\label{fig:gate}
+\end{figure}
+
+\section{Defects Found and Fixed}
+\label{sec:defects}
+\begin{table}[H]
+\centering
+\caption{Defects exposed by the evaluation.}
+\label{tab:defects}
+\small
+\begin{tabular}{L{3.8cm}L{4.5cm}L{4.2cm}}
+\toprule
+Defect & Evidence & Fix \\
+\midrule
+Rebuilding the vector stores deleted all uploaded documents & An uploaded policy was on disk but absent from the index & Rebuilds also load uploads; regression test \\
+Router could not see uploaded topics & Laptop, BYOD, incident, and on-call questions misrouted & Router lists each domain's document titles and headings \\
+Hard relevance gate discarded correct evidence & Six of seven paraphrased questions lost all context & Soft gate with two fallback chunks \\
+Security policy filed under HR & IT agent could not retrieve VPN and password rules & Moved to the IT store \\
+Multi-agent questions crashed the process on Apple silicon & GPU backend aborted when two threads used it; reproduced on first attempt & Local models pinned to CPU; 30 parallel rounds at 63 ms \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Routing and Retrieval Before and After the Fixes}
+\begin{table}[H]
+\centering
+\caption{End-to-end results on the same 101 questions.}
+\label{tab:beforeafter}
+\small
+\begin{tabular}{lcc}
+\toprule
+Metric & Before fixes & After fixes \\
+\midrule
+Routing accuracy (\%) & 86.1 & \textbf{94.1} \\
+End-to-end retrieval hit rate (\%) & 68.7 & \textbf{92.8} \\
+Source hit@1 (\%) & 66.3 & \textbf{89.2} \\
+Source MRR & 0.681 & \textbf{0.913} \\
+Fact accuracy (\%) & --- & \textbf{93.3} \\
+Abstention on unanswerable questions (\%) & --- & \textbf{100.0} \\
+Citation rate (\%) & --- & \textbf{98.9} \\
+Faithfulness, LLM judge (\%) & --- & \textbf{95.6} \\
+No-retrieval baseline fact accuracy (\%) & --- & 41.5 \\
+Median end-to-end latency (s) & --- & 1.83 \\
+LLM tokens per question & --- & 2,096 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.85\linewidth]{chart_before_after.png}
+\caption{Routing and retrieval before and after the fixes.}
+\label{fig:beforeafter}
+\end{figure}
+
+The before-fix run measured routing and retrieval only, so it has no answer-quality figures. After the fixes all four continuous-integration targets are met: 85\% routing accuracy, 80\% retrieval hit rate, 90\% citation rate, and 85\% faithfulness.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.85\linewidth]{chart_quality_scorecard.png}
+\caption{End-to-end quality after the fixes.}
+\label{fig:scorecard}
+\end{figure}
+
+\section{Value of Retrieval}
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.85\linewidth]{chart_rag_vs_baseline.png}
+\caption{Fact accuracy of the same model with and without retrieval.}
+\label{fig:baseline}
+\end{figure}
+
+Without retrieval, the same answer model produced 41.5\% fact accuracy and did not fabricate company facts: it mostly declined to give specifics. Retrieval therefore adds the ability to answer rather than only suppressing invention.
+
+\section{Results by Category}
+\begin{table}[H]
+\centering
+\caption{Results by question category after the fixes.}
+\label{tab:category}
+\small
+\begin{tabular}{lcccc}
+\toprule
+Category (n) & Routing & Retrieval hit & Fact accuracy & Faithfulness \\
+\midrule
+Factual (63) & 95.2 & 95.2 & 93.5 & 98.4 \\
+Paraphrase (7) & 100.0 & 100.0 & 85.7 & 85.7 \\
+Keyword (7) & 71.4 & 57.1 & 85.7 & 100.0 \\
+Follow-up (3) & 100.0 & 100.0 & 100.0 & 100.0 \\
+Multi-domain (3) & 100.0 & 100.0 & 100.0 & 33.3 \\
+People/asset (5) & 100.0 & --- & 100.0 & --- \\
+Unanswerable (8) & 100.0 & --- & --- & 100.0 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.85\linewidth]{chart_by_category.png}
+\caption{Fact accuracy by question category.}
+\label{fig:category}
+\end{figure}
+
+\section{Error Analysis}
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.8\linewidth]{chart_failures.png}
+\caption{Remaining failures by type (12 of 101).}
+\label{fig:failures}
+\end{figure}
+
+\subsection{Routing failures}
+Six questions were misrouted. Most involve exact identifiers whose topic spans two agents, such as \texttt{auth.rate\_limit\_login} and \texttt{notifications.kafka\_dual\_write}, which the router sent to technical documentation although they appear only in project notes; questions about allowances (``on-call allowance'', ``mobile allowance'') were sent to HR. Keyword questions are the weakest category.
+
+\subsection{Unfaithful claims}
+The judge flagged three answers. One added an unsupported remark that IT can push software installs remotely. The other two are multi-domain answers; in one, the judge flagged correct team members' names because the people/asset agent answers from structured data that the judge's context did not include, which is a limitation of the evaluation rather than of the answer.
+
+\subsection{Missing facts}
+For ``my laptop was stolen'' in both phrasings, the correct document was retrieved but not its ``Damage, Loss and Theft'' section, so the answers missed the reporting deadlines. File-level source labels count this as a retrieval hit; section-level labels would expose it.
+
+\subsection{Measurement corrections}
+Three answers first scored as failures were correct: the fact matcher did not recognise ``three months'', ``10~\%'' written with a thin space, or abstentions phrased as ``wasn't able to find'' or ``does not list''. The matchers were fixed and all saved answers re-scored without new model calls.
+
+\section{Latency}
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.85\linewidth]{chart_latency.png}
+\caption{Distribution of end-to-end answer time.}
+\label{fig:latency}
+\end{figure}
+
+The median end-to-end time was 1.83 seconds. The 95th percentile (37 seconds) was dominated by rate-limit and connection retries on the free API tier; excluding the twelve questions that waited on retries, it was about four seconds.
+
+\section{Discussion}
+The most useful outcome of the evaluation was not a score but the defects it exposed before users did. Unit tests passed throughout, yet the labelled questions revealed a rebuild that silently deleted documents, a router blind to new content, a gate that discarded correct evidence, a misfiled policy, and a crash on multi-agent questions. Because each fix was verified on the same questions, the before-and-after comparison isolates their effect.
+
+The threshold analysis is a cautionary result. Cross-encoder probabilities are not calibrated across phrasing styles, so a fixed threshold cannot separate casually worded answerable questions from unanswerable ones, and tuning it on eight unanswerable questions would have fitted the test set. Moving the decision to the answer model, which reads the passage, produced 100\% abstention and recovered the lost evidence, at the cost that abstention now depends on the model following its instructions---which the abstention and faithfulness metrics continue to monitor.
+
+\section{Threats to Validity}
+\begin{itemize}[leftmargin=1.5cm]
+\item The documents and questions were written by the developer; real employee questions are likely to be messier and more ambiguous.
+\item The evaluation set is small, so category-level figures for paraphrase, keyword, follow-up, and multi-domain questions rest on three to seven questions each.
+\item Fact matching is string-based and needed three corrections during analysis, so small differences in fact accuracy are within its error.
+\item The faithfulness judge is itself a language model, could not see structured people/asset data, and has not yet been compared with human labels.
+\item Latency was measured on a free API tier whose rate limits inflate the tail.
+\end{itemize}
+
+%================================================
+% CHAPTER 8
+%================================================
+\chapter{Conclusion and Future Work}
+\label{ch:conclusion}
+
+\section{Conclusion}
+This dissertation presented a multi-agent retrieval-augmented employee assistant developed during an internship at \companyName. A LangGraph supervisor routes questions to specialist agents; document agents combine dense and lexical retrieval, rerank with a cross-encoder, and expand context before a grounded, cited answer is generated; and the assistant is embedded in a Django application with live knowledge updates, human-approved ticket workflows, feedback review, analytics, and auditing.
+
+The work achieved the following outcomes:
+\begin{itemize}[leftmargin=1.5cm]
+\item A working assistant answering questions across HR, IT, technical, project, and people/asset domains with cited, streamed answers.
+\item A labelled 101-question evaluation set and resumable evaluation tooling, plus an offline retrieval ablation.
+\item Five defects found through evaluation and fixed, raising routing accuracy from 86.1\% to 94.1\% and end-to-end retrieval hit rate from 68.7\% to 92.8\%.
+\item Answers containing every key fact in 93.3\% of cases versus 41.5\% without retrieval, 98.9\% citation rate, 95.6\% judged faithfulness, and correct abstention on all unanswerable questions.
+\item An empirical finding that reranker scores do not separate casual phrasing from unanswerable questions, addressed with a soft relevance gate.
+\end{itemize}
+
+Overall, the project shows that retrieval engineering and systematic evaluation on the organisation's own documents matter as much as the choice of language model for building a trustworthy enterprise assistant.
+
+\section{Limitations}
+The knowledge base and evaluation questions are synthetic and developer-written; the people and asset agent uses static files; the faithfulness judge has not been validated against human labels; keyword routing remains weak; and Face ID has no liveness detection.
+
+\section{Future Work}
+\begin{enumerate}[leftmargin=1.5cm]
+\item Improve routing for exact identifiers, for example by searching all domains for an identifier before routing.
+\item Label sources at section level so that partial-section retrievals are scored correctly.
+\item Label 30 judged answers by hand and report Cohen's kappa for the faithfulness judge.
+\item Grow the evaluation set with privacy-reviewed real employee questions and a separate development split for tuning thresholds.
+\item Evaluate stronger or domain-tuned rerankers, and automated frameworks such as RAGAS.
+\item Detect and report conflicting sources, such as a design document superseded by later meeting notes.
+\item Connect the people and asset agent to live HR and asset-management systems with access controls.
+\item Add liveness detection and a privacy review before using Face ID in production.
+\end{enumerate}
+
+\section{Practical Impact}
+A deployed version of this assistant can answer routine employee questions instantly and consistently, reduce repetitive work for HR and IT staff, make internal knowledge discoverable and verifiable through citations, and keep consequential support actions under human control.
+
+%================================================
+% APPENDICES
+%================================================
+\appendix
+
+\chapter{Installation and Reproducibility}
+
+\section{Setup}
+\begin{enumerate}[leftmargin=1.5cm]
+\item Create a Python 3.11 or 3.12 virtual environment and install \texttt{requirements.txt}.
+\item Copy \texttt{.env.example} to \texttt{.env} and set \texttt{GROQ\_API\_KEY}; for production also set the secret key, \texttt{DJANGO\_DEBUG=0}, allowed hosts, \texttt{DATABASE\_URL}, and \texttt{REDIS\_URL}.
+\item Build the vector stores: \texttt{python -m ingestion.build\_vectorstores}.
+\item Apply migrations and create an administrator: \texttt{python manage.py migrate}, \texttt{python manage.py createsuperuser}.
+\item Start the application: \texttt{python manage.py runserver}, then open \texttt{http://127.0.0.1:8000/}.
+\end{enumerate}
+
+\section{Reproducing the Results}
+\begin{table}[H]
+\centering
+\caption{Commands used to reproduce the results.}
+\small
+\begin{tabular}{L{6.6cm}L{5.9cm}}
+\toprule
+Command & Output \\
+\midrule
+\texttt{python manage.py test chat} & 68 application tests \\
+\texttt{python -m tests.ablation} & Retrieval ablation report (offline) \\
+\texttt{python -m tests.evaluation --baseline} & End-to-end evaluation with no-retrieval baseline \\
+\texttt{... --resume --token-budget 150000} & Continue a run within a daily token budget \\
+\texttt{python -m tests.evaluation --retrieval-only} & Routing and retrieval without answer generation \\
+\texttt{python -m tests.judge\_agreement export} & Blind sheet for human faithfulness labels \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\chapter{Example Evaluation Questions}
+\label{app:questions}
+
+\begin{longtable}{L{5.2cm}L{2.2cm}L{2.6cm}L{2.6cm}}
+\caption{Examples from the 101-question evaluation set.}\\
+\toprule
+Question & Category & Expected agent & Key facts \\
+\midrule
+\endfirsthead
+\toprule
+Question & Category & Expected agent & Key facts \\
+\midrule
+\endhead
+How many sick leaves do I get, and can unused ones carry forward? & Factual & HR policy & 10; 15 \\
+What is the notice period during probation? & Factual & HR policy & 15 days \\
+My laptop was stolen, what do I do? & Factual & IT helpdesk & 4 hours; 48 hours \\
+How does a canary deploy work for us? & Factual & Technical docs & 10\%; 15 minutes \\
+What was BUG-512? & Keyword & Project knowledge & VPN; keep-alive \\
+Can I work from Bali for a month? & Paraphrase & HR policy & 30 days; 4 weeks \\
+Can I carry it forward? (after asking about earned leave) & Follow-up & HR policy & 45 days \\
+What's the leave policy and how do I reset my VPN password? & Multi-domain & HR + IT & SSO \\
+Who knows Kafka? & People/asset & People and assets & Sara \\
+What is the capital of France? & General & General assistant & Paris \\
+Please raise an IT ticket, my monitor is flickering. & Ticket & IT ticket & --- \\
+What is the company's pet insurance policy? & Unanswerable & HR or general & Must decline \\
+\bottomrule
+\end{longtable}
+
+%------------------------------------------------
+% REFERENCES
+%------------------------------------------------
+\renewcommand\bibname{References}
+\nocite{*}
+\bibliographystyle{IEEEtran}
+\bibliography{references.bib}
+
+\end{document}

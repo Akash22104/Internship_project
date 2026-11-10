@@ -46,14 +46,19 @@ def progress_path(report_path: Path) -> Path:
     return report_path.with_name(report_path.stem + "_progress.jsonl")
 
 # Phrases the agents use when company documents don't answer the question.
+# Matched against normalize()d answers (lowercase, any dash -> space, straight apostrophes).
 ABSTAIN_RE = re.compile(
-    r"not company policy|not found|could not find|couldn't find|could not locate|couldn't locate"
-    r"|no (?:relevant |specific )?(?:company[- ]specific |company )?(?:information|policy|policies|document|details|record)"
-    r"|(?:doesn't|does not|don't|do not) (?:cover|mention|specify|contain|include|have)"
-    r"|(?:isn't|is not|aren't|are not) (?:covered|mentioned|specified|included|available)"
-    r"|not (?:mentioned|specified|covered|available|documented)",
-    re.IGNORECASE,
+    r"not (?:a )?company (?:specific )?polic(?:y|ies)|not found|was found|were found"
+    r"|(?:could not|couldn't|can't|cannot|unable to|was not able to|wasn't able to|not able to) (?:find|locate)"
+    r"|no (?:relevant |specific )?(?:company specific |company )?(?:information|policy|policies|document|details|record)"
+    r"|(?:doesn't|does not|don't|do not|didn't|did not) (?:cover|mention|specify|contain|include|have|list|say)"
+    r"|(?:isn't|is not|aren't|are not) (?:covered|mentioned|specified|included|available|listed)"
+    r"|not (?:mentioned|specified|covered|available|documented|listed)"
 )
+
+
+def abstains(answer: str) -> bool:
+    return bool(ABSTAIN_RE.search(normalize(answer).replace("\u2019", "'")))
 
 JUDGE_PROMPT = """You are evaluating an AI assistant's answer for faithfulness.
 
@@ -99,6 +104,7 @@ def normalize(text: str) -> str:
     text = re.sub(r"[   ]", " ", text)
     text = re.sub(r"[*`]", "", text)  # drop markdown emphasis; underscores stay for identifiers
     text = re.sub(r"(?<=\d),(?=\d)", "", text)  # 40,000 / 1,00,000 -> 40000 / 100000
+    text = re.sub(r"(?<=\d)\s+%", "%", text)  # "10 %" (often a thin space) -> "10%"
     text = re.sub(r"[-‐‑‒–—]", " ", text)
     text = text.replace("₹", " ").replace("inr ", " ")
     text = re.sub(r"\b(" + "|".join(NUMBER_WORDS) + r")\b", lambda m: NUMBER_WORDS[m.group(1)], text)
@@ -112,7 +118,7 @@ def rescore(result: dict, case: dict) -> dict:
             hits = [fact_hit(f, result["answer"]) for f in case["facts"]]
             result["fact_recall"], result["answer_correct"] = sum(hits) / len(hits), all(hits)
         if not case["answerable"]:
-            result["abstained"] = bool(ABSTAIN_RE.search(result["answer"]))
+            result["abstained"] = abstains(result["answer"])
     result["failure_type"] = _failure_type(result)
     return result
 
@@ -163,10 +169,11 @@ def with_retry(fn, *args, attempts: int = 6, **kwargs):
         except Exception as exc:
             if "per day" in str(exc).lower():
                 raise DailyQuotaExceeded(str(exc)) from exc
-            transient = "rate" in str(exc).lower() or "429" in str(exc) or "timeout" in str(exc).lower()
+            message = str(exc).lower()
+            transient = any(marker in message for marker in ("rate", "429", "timeout", "timed out", "connection"))
             if not transient or attempt == attempts - 1:
                 raise
-            print(f"  rate-limited, retrying in {delay:.0f}s")
+            print(f"  transient provider error ({type(exc).__name__}), retrying in {delay:.0f}s")
             time.sleep(delay)
             delay = min(delay * 2, 120)
 
@@ -323,7 +330,7 @@ def run(use_judge: bool = True, baseline: bool = False, thresholds: dict[str, fl
             hits = [fact_hit(f, answer) for f in case["facts"]]
             fact_recall, answer_correct = sum(hits) / len(hits), all(hits)
 
-        abstained = bool(ABSTAIN_RE.search(answer)) if not case["answerable"] and not retrieval_only else None
+        abstained = abstains(answer) if not case["answerable"] and not retrieval_only else None
 
         faithful, reason = (None, "")
         fabricated = baseline_correct = None
