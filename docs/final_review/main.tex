@@ -1,0 +1,376 @@
+\documentclass[aspectratio=43,11pt]{beamer}
+
+%------------------------------------------------
+% THEME (teal style used in the earlier reviews)
+%------------------------------------------------
+\usetheme{default}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta}
+\graphicspath{{images/}}
+
+\definecolor{maincolor}{RGB}{0,150,150}
+\definecolor{lightteal}{RGB}{155,216,216}
+\definecolor{boxteal}{RGB}{178,235,227}
+
+\setbeamercolor{frametitle}{fg=white,bg=maincolor}
+\setbeamerfont{frametitle}{size=\Large}
+\setbeamercolor{structure}{fg=maincolor}
+\setbeamercolor{item}{fg=maincolor}
+\setbeamercolor{block title}{fg=maincolor}
+\setbeamercolor{alerted text}{fg=maincolor}
+\setbeamertemplate{itemize items}[ball]
+\setbeamertemplate{enumerate items}[ball]
+\setbeamertemplate{section in toc}[ball]
+\setbeamertemplate{bibliography item}[text]
+
+% Top strip: dark teal with the current section, light teal on the right
+\setbeamercolor{lighthead}{bg=lightteal}
+\setbeamertemplate{headline}{%
+  \leavevmode%
+  \begin{beamercolorbox}[wd=.5\paperwidth,ht=2.6ex,dp=1ex,right,rightskip=0.8em]{frametitle}%
+    \scriptsize\insertsectionhead%
+  \end{beamercolorbox}%
+  \begin{beamercolorbox}[wd=.5\paperwidth,ht=2.6ex,dp=1ex]{lighthead}%
+  \end{beamercolorbox}%
+}
+
+\setbeamertemplate{frametitle}{%
+  \vskip-1pt%
+  \begin{beamercolorbox}[wd=\paperwidth,ht=4.2ex,dp=1.6ex,leftskip=0.8em]{frametitle}%
+    \usebeamerfont{frametitle}\insertframetitle%
+  \end{beamercolorbox}%
+}
+
+\setbeamertemplate{footline}{%
+  \hfill\usebeamertemplate***{navigation symbols}\hspace{0.6em}%
+  {\scriptsize\insertframenumber\,/\,\inserttotalframenumber}\hspace*{0.8em}\vskip4pt%
+}
+
+\setbeamertemplate{title page}{%
+  \vskip2.2em%
+  \begin{center}
+  \begin{beamercolorbox}[wd=0.97\paperwidth,rounded=true,shadow=true,center,sep=10pt]{frametitle}%
+    \usebeamerfont{title}\Large\inserttitle\par
+    \vskip0.3em{\normalsize\insertsubtitle}%
+  \end{beamercolorbox}
+  \vskip2.2em
+  {\large\insertauthor}\\[1.2em]
+  {\small\insertinstitute}\\[1.2em]
+  {\large\insertdate}
+  \end{center}
+}
+
+% Light-teal rounded node for the workflow diagram
+\tikzset{
+  step/.style={rectangle, rounded corners=5pt, draw=maincolor, fill=boxteal,
+               minimum width=4.3cm, minimum height=0.85cm, font=\small\bfseries, align=center},
+  flow/.style={-{Stealth[length=2mm]}, draw=maincolor, thick}
+}
+
+%------------------------------------------------
+% TITLE
+%------------------------------------------------
+\title{Multi-Agent RAG-Based Intelligent Employee Assistance System}
+\subtitle{Final Review}
+\author{Akash S (CB.PS.I5DAS22104)}
+\institute{Internship at Srishti Innovative, Thiruvananthapuram\\[0.3em]
+Department of Mathematics\\Amrita Vishwa Vidyapeetham, Coimbatore}
+\date{November 2026}
+
+\begin{document}
+
+%------------------------------------------------
+\begin{frame}[plain]
+\titlepage
+\end{frame}
+
+%------------------------------------------------
+\begin{frame}{Outline}
+\tableofcontents
+\end{frame}
+
+%================================================
+\section{Introduction}
+%================================================
+\begin{frame}{Introduction}
+\small
+\begin{itemize}
+\item Employees repeatedly ask the same \textbf{HR, IT, technical, and project} questions; each one goes through email or a ticket before someone replies --- slow, and it does not scale.
+\item \textbf{Problem:} a plain chatbot answers instantly but does not know company policy, so it either refuses or \textbf{invents plausible details}.
+\item \textbf{Objective:} \cite{lewis} answer employee questions from the company's \textbf{own documents}, with:
+  \begin{itemize}
+  \item a \textbf{source citation} for every company-specific claim
+  \item a clear \textbf{``not found''} when the documents do not answer
+  \item routing to the right \textbf{specialist agent}, including multi-area questions
+  \end{itemize}
+\item \textbf{Knowledge base:} 20 documents across HR, IT helpdesk, technical docs, and project knowledge (162 searchable chunks) + employee/asset records.
+\item \textbf{Internship:} AI/ML Engineer Intern, Srishti Innovative --- full pipeline: knowledge base, agents, retrieval, web app, evaluation.
+\end{itemize}
+\end{frame}
+
+%================================================
+\section{Methodology}
+%================================================
+\begin{frame}{Methodology: Proposed Approach}
+\footnotesize
+The system integrates the following steps:
+\begin{enumerate}
+\item \textbf{Knowledge base \& indexing (Before Midterm)}\\
+Clean and index documents per department; split into parent (1,600 chars) and child (350 chars) chunks.
+\item \textbf{Supervisor routing (Before Midterm)}\\
+LangGraph supervisor rewrites follow-ups and routes each query to specialist agent(s).
+\item \textbf{Grounded generation \& web app (Before Midterm)}\\
+Answer only from retrieved text with citations; Django front end with DeepFace login.
+\item \textbf{Hybrid retrieval \& reranking (After Midterm)}\\
+Vector + BM25 search fused by RRF \cite{karpukhin,cormack}; cross-encoder reranking \cite{nogueira}; soft relevance gate.
+\item \textbf{More agents \& workflows (After Midterm)}\\
+Tech docs, project, people/asset, IT-ticket agents; \textbf{multi-domain} queries; feedback loop.
+\item \textbf{Evaluation \& fixes (After Midterm)}\\
+101 labelled questions, \textbf{no-RAG benchmark}, retrieval ablation; 5 defects found and fixed.
+\end{enumerate}
+\end{frame}
+
+%------------------------------------------------
+\begin{frame}{Methodology: System Architecture}
+\begin{center}
+\includegraphics[width=\linewidth]{architecture_rag_phases.png}
+\end{center}
+\vspace{-0.4em}
+{\footnotesize \textbf{Ingestion:} validate $\rightarrow$ two-level chunks $\rightarrow$ MiniLM embeddings $\rightarrow$ Chroma + BM25. \textbf{Query:} gpt-oss-20b router $\rightarrow$ hybrid search $\rightarrow$ rerank $\rightarrow$ context. \textbf{Generation:} gpt-oss-120b \cite{openai} writes a cited answer, streamed to the user.\par}
+\end{frame}
+
+%------------------------------------------------
+\begin{frame}{Methodology: Project Workflow}
+\begin{center}
+\begin{tikzpicture}[node distance=0.42cm]
+\node[step] (q)  {Employee Question};
+\node[step, below=of q] (r)  {Route \& Rewrite};
+\node[step, below=of r] (s)  {Hybrid Search (RRF)};
+\node[step, below=of s] (k)  {Rerank + Soft Gate};
+\node[step, right=1.1cm of q] (d)  {Documents \& Uploads};
+\node[step, below=of d] (c)  {Two-Level Chunking};
+\node[step, below=of c] (e)  {Embed + BM25 Index};
+\node[step, below=of e] (a)  {Grounded, Cited Answer};
+\draw[flow] (q) -- (r);
+\draw[flow] (r) -- (s);
+\draw[flow] (s) -- (k);
+\draw[flow] (d) -- (c);
+\draw[flow] (c) -- (e);
+\draw[flow] (e.west) -- ++(-0.55,0) |- (s.east);
+\draw[flow] (k.east) -- ++(0.55,0) |- (a.west);
+\end{tikzpicture}
+\end{center}
+\vspace{0.2em}
+\begin{columns}[T]
+\begin{column}{0.48\textwidth}
+\small\textbf{Query branch:} question $\rightarrow$ gpt-oss-20b picks agent(s) $\rightarrow$ vector + BM25 top-12 fused $\rightarrow$ cross-encoder keeps top 4.
+\end{column}
+\begin{column}{0.48\textwidth}
+\small\textbf{Knowledge branch:} upload $\rightarrow$ queued worker $\rightarrow$ chunks indexed $\rightarrow$ version stamp reloads every process.
+\end{column}
+\end{columns}
+\end{frame}
+
+%================================================
+\section{Mathematical Model}
+%================================================
+\begin{frame}{Mathematical Model: Retrieval Scoring}
+\textbf{Dense similarity} (all-MiniLM-L6-v2, 384-dim) \cite{reimers}:
+\[
+\cos(q,d)=\frac{\mathbf{e}(q)\cdot\mathbf{e}(d)}{\lVert\mathbf{e}(q)\rVert\,\lVert\mathbf{e}(d)\rVert}
+\]
+\textbf{Reciprocal Rank Fusion} of vector and BM25 lists \cite{cormack}:
+\[
+\mathrm{RRF}(d)=\sum_{r\in\{\text{vec},\,\text{BM25}\}}\frac{1}{60+\mathrm{rank}_r(d)}
+\]
+\textbf{Cross-encoder relevance and soft gate} \cite{nogueira}:
+\[
+p(q,d)=\sigma\big(s(q,d)\big),\qquad
+\mathcal{K}=\begin{cases}\text{top 4 with } p\ge0.30 & \text{if non-empty}\\ \text{top 2 by } p & \text{otherwise}\end{cases}
+\]
+\begin{block}{Why a soft gate?}
+Reranker scores for casually worded questions are near zero even when the top passage is correct, so a hard cut-off discarded right answers. The LLM reads the passage and decides.
+\end{block}
+\end{frame}
+
+%------------------------------------------------
+\begin{frame}{Mathematical Model: Evaluation Metrics}
+\small
+For labelled source groups $g_1,\dots,g_G$ of a question:
+\[
+\text{Recall@}k=\frac{1}{G}\sum_{j=1}^{G}\mathbf{1}\!\left[\mathrm{rank}(g_j)\le k\right],\qquad
+\text{MRR}=\frac{1}{G}\sum_{j=1}^{G}\frac{1}{\mathrm{rank}(g_j)}
+\]
+\begin{itemize}
+\item \textbf{Fact accuracy:} answer contains \emph{every} labelled key fact (normalised match).
+\item \textbf{Abstention:} unanswerable questions answered with ``not found''.
+\item \textbf{Faithfulness:} LLM judge checks every claim against the retrieved context \cite{zheng}.
+\item \textbf{Judge vs.\ human agreement} (Cohen's kappa):
+\[
+\kappa=\frac{p_o-p_e}{1-p_e}
+\]
+\end{itemize}
+\textbf{Test set:} 101 questions --- 63 factual, 7 paraphrase, 7 keyword, 3 follow-up, 3 multi-domain, 5 people/asset, 3 general, 2 ticket, 8 unanswerable.
+\end{frame}
+
+%================================================
+\section{Results}
+%================================================
+\begin{frame}{Results -- Retriever Ablation}
+\begin{columns}[T]
+\begin{column}{0.58\textwidth}
+\vspace{1.2em}
+\includegraphics[width=\linewidth]{chart_ablation_recall.png}
+\end{column}
+\begin{column}{0.40\textwidth}
+\small
+\textbf{Vector only:} Recall@1 = 91.8\%; strong baseline from MiniLM embeddings.\\[0.5em]
+\textbf{BM25 only:} 68.2\%; weak on paraphrased questions.\\[0.5em]
+\textbf{+ Cross-encoder:} \textbf{95.3\%}, Recall@4 = \textbf{100\%}, MRR = 0.976 --- the clearest gain.\\[0.5em]
+\textbf{Cost:} reranking 12 candidates takes $\approx$40 ms on CPU.
+\end{column}
+\end{columns}
+\end{frame}
+
+%------------------------------------------------
+\begin{frame}{Results -- Relevance Gate}
+\begin{columns}[T]
+\begin{column}{0.58\textwidth}
+\vspace{1.2em}
+\includegraphics[width=\linewidth]{chart_gate_sweep.png}
+\end{column}
+\begin{column}{0.40\textwidth}
+\small
+\textbf{Hard gate (0.30):} 11 answerable questions lost all context --- each had the correct source ranked \#1.\\[0.5em]
+\textbf{No threshold separates} casual wording (scores 0.00--0.15) from unanswerable questions (up to 0.97).\\[0.5em]
+\textbf{Soft gate:} key facts reach the LLM in \textbf{96.3\%} of questions (85.4\% before) at half the context of no gate.
+\end{column}
+\end{columns}
+\end{frame}
+
+%------------------------------------------------
+\begin{frame}{Results -- Before vs.\ After the Fixes}
+\begin{columns}[T]
+\begin{column}{0.58\textwidth}
+\vspace{1.2em}
+\includegraphics[width=\linewidth]{chart_before_after.png}
+\end{column}
+\begin{column}{0.40\textwidth}
+\small
+\textbf{Defects found by evaluation:}
+\begin{enumerate}
+\setlength{\itemsep}{1pt}
+\item Rebuild deleted uploaded docs
+\item Router blind to new topics
+\item Hard gate dropped right answers
+\item Security policy filed under HR
+\item Multi-agent questions crashed on Mac GPU
+\end{enumerate}
+\textbf{Routing} 86.1 $\rightarrow$ \textbf{94.1\%};\\
+\textbf{Retrieval hit} 68.7 $\rightarrow$ \textbf{92.8\%};\\
+\textbf{MRR} 0.681 $\rightarrow$ \textbf{0.913}.
+\end{column}
+\end{columns}
+\end{frame}
+
+%------------------------------------------------
+\begin{frame}{Results -- Answer Quality}
+\begin{columns}[T]
+\begin{column}{0.58\textwidth}
+\includegraphics[width=\linewidth]{chart_rag_vs_baseline.png}\\[0.4em]
+\includegraphics[width=\linewidth]{chart_quality_scorecard.png}
+\end{column}
+\begin{column}{0.40\textwidth}
+\small
+\textbf{RAG vs.\ model alone:} fact accuracy \textbf{93.3\%} vs.\ 41.5\% --- same LLM.\\[0.5em]
+\textbf{Abstention:} all \textbf{8/8} unanswerable questions declined; no invented policy.\\[0.5em]
+\textbf{Citations:} 98.9\% of document answers cite a source.\\[0.5em]
+\textbf{Faithfulness:} 95.6\% (LLM judge).\\[0.5em]
+\textbf{Latency:} median 1.8 s per answer.
+\end{column}
+\end{columns}
+\end{frame}
+
+%------------------------------------------------
+\begin{frame}{Results -- Categories and Remaining Errors}
+\begin{columns}[T]
+\begin{column}{0.58\textwidth}
+\includegraphics[width=\linewidth]{chart_by_category.png}\\[0.3em]
+\includegraphics[width=\linewidth]{chart_failures.png}
+\end{column}
+\begin{column}{0.40\textwidth}
+\small
+\textbf{Strong:} factual 93.5\%, follow-up, multi-domain, people/asset 100\%.\\[0.5em]
+\textbf{Weakest:} keyword IDs (e.g.\ \texttt{BUG-512}) --- routing 71.4\%.\\[0.5em]
+\textbf{12 failures left:} 6 routing, 3 unfaithful, 2 missing fact, 1 retrieval.\\[0.5em]
+\textbf{Missing fact:} right document, wrong section --- a limitation of file-level labels.
+\end{column}
+\end{columns}
+\end{frame}
+
+%------------------------------------------------
+\begin{frame}{Results -- Application}
+\begin{columns}[T]
+\begin{column}{0.58\textwidth}
+\includegraphics[width=\linewidth]{ui_login.png}\\[0.3em]
+\includegraphics[width=\linewidth]{ui_face_login.png}
+\end{column}
+\begin{column}{0.40\textwidth}
+\small
+\textbf{Sign-in:} password or \textbf{Face ID} (Facenet512, cosine distance $\le$ 0.30).\\[0.5em]
+\textbf{Chat:} streamed answers with citations and an evidence-confidence label.\\[0.5em]
+\textbf{Tickets:} created only after the employee confirms; staff changes need a second approver.\\[0.5em]
+\textbf{Staff tools:} document upload, analytics, feedback review, audit log.\\[0.5em]
+\textbf{Tests:} 68 automated tests pass.
+\end{column}
+\end{columns}
+\end{frame}
+
+%================================================
+\section{Conclusion \& Future Work}
+%================================================
+\begin{frame}{Conclusion \& Future Work}
+\begin{columns}[T]
+\begin{column}{0.5\textwidth}
+\textbf{Key Findings:}
+\begin{enumerate}
+\small
+\item \textbf{Retrieval matters most:} fact accuracy 93.3\% with RAG vs.\ 41.5\% without.
+\item \textbf{Cross-encoder reranking} gives the largest retrieval gain (Recall@1 95.3\%).
+\item \textbf{Evaluation found 5 bugs} unit tests missed; routing rose to 94.1\%.
+\item \textbf{Soft gate:} reranker scores cannot separate casual wording from unanswerable questions.
+\end{enumerate}
+\end{column}
+\begin{column}{0.5\textwidth}
+\textbf{Future Work:}
+\begin{itemize}
+\small
+\item \textbf{Keyword routing:} search all domains for exact IDs before routing.
+\item \textbf{Human labels:} measure judge agreement with Cohen's $\kappa$.
+\item \textbf{Real questions:} evaluate on privacy-reviewed employee queries.
+\item \textbf{Deployment:} Slack / Teams integration; live HR and asset systems.
+\end{itemize}
+\end{column}
+\end{columns}
+\end{frame}
+
+%================================================
+\section{References}
+%================================================
+\begin{frame}[allowframebreaks]{References}
+\footnotesize
+\begin{thebibliography}{9}
+\bibitem{lewis} Lewis, P., et al. (2020). ``Retrieval-Augmented Generation for Knowledge-Intensive NLP Tasks.'' \emph{NeurIPS}, 33, 9459--9474.
+\bibitem{karpukhin} Karpukhin, V., et al. (2020). ``Dense Passage Retrieval for Open-Domain Question Answering.'' \emph{EMNLP}, 6769--6781.
+\bibitem{cormack} Cormack, G. V., Clarke, C. L. A., \& Buettcher, S. (2009). ``Reciprocal Rank Fusion Outperforms Condorcet and Individual Rank Learning Methods.'' \emph{SIGIR}, 758--759.
+\bibitem{nogueira} Nogueira, R., \& Cho, K. (2019). ``Passage Re-ranking with BERT.'' arXiv:1901.04085.
+\bibitem{reimers} Reimers, N., \& Gurevych, I. (2019). ``Sentence-BERT: Sentence Embeddings using Siamese BERT-Networks.'' \emph{EMNLP-IJCNLP}, 3982--3992.
+\bibitem{zheng} Zheng, L., et al. (2023). ``Judging LLM-as-a-Judge with MT-Bench and Chatbot Arena.'' \emph{NeurIPS Datasets and Benchmarks}.
+\bibitem{openai} OpenAI (2025). ``gpt-oss-120b \& gpt-oss-20b Model Card.'' arXiv:2508.10925.
+\end{thebibliography}
+\end{frame}
+
+\end{document}
