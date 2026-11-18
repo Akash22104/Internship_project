@@ -1,0 +1,165 @@
+/* Simplified, friendlier Django admin. Builds on Django's own CSS variables so the
+   light and dark themes both keep working. */
+
+:root, html[data-theme="light"] {
+  --primary: #4f46e5;
+  --secondary: #4338ca;
+  --header-bg: #312e81;
+  --header-branding-color: #ffffff;
+  --header-link-color: #e0e7ff;
+  --breadcrumbs-bg: #eef2ff;
+  --breadcrumbs-fg: #4338ca;
+  --breadcrumbs-link-fg: #4338ca;
+  --link-fg: #4338ca;
+  --link-hover-color: #312e81;
+  --button-bg: #4f46e5;
+  --button-hover-bg: #4338ca;
+  --default-button-bg: #4338ca;
+  --default-button-hover-bg: #312e81;
+  --selected-row: #eef2ff;
+  --card-bg: #ffffff;
+  --card-border: #e5e7eb;
+  --muted-text: #6b7280;
+  --attention-bg: #fff7ed;
+  --attention-border: #fdba74;
+  --attention-fg: #9a3412;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --card-bg: #1f2230;
+    --card-border: #343849;
+    --muted-text: #a1a6b8;
+    --attention-bg: #3a2714;
+    --attention-border: #b45309;
+    --attention-fg: #fdba74;
+    --breadcrumbs-bg: #1f2230;
+    --breadcrumbs-fg: #c7d2fe;
+    --breadcrumbs-link-fg: #c7d2fe;
+    --link-fg: #a5b4fc;
+    --selected-row: #262a3d;
+  }
+}
+html[data-theme="dark"] {
+  --card-bg: #1f2230;
+  --card-border: #343849;
+  --muted-text: #a1a6b8;
+  --attention-bg: #3a2714;
+  --attention-border: #b45309;
+  --attention-fg: #fdba74;
+  --breadcrumbs-bg: #1f2230;
+  --breadcrumbs-fg: #c7d2fe;
+  --breadcrumbs-link-fg: #c7d2fe;
+  --link-fg: #a5b4fc;
+  --selected-row: #262a3d;
+}
+
+body { font-size: 15px; }
+#header { padding: 14px 32px; }
+#site-name a { font-weight: 700; letter-spacing: 0.01em; }
+#site-name .brand-light { font-weight: 400; opacity: 0.75; }
+#user-tools { font-size: 13px; text-transform: none; letter-spacing: 0; }
+div.breadcrumbs { padding: 10px 32px; font-size: 14px; }
+#content { padding: 24px 32px; }
+#content h1 { font-size: 1.6rem; }
+
+/* One-line explanation at the top of list and edit pages */
+.page-help {
+  margin: 0 0 18px;
+  padding: 12px 16px;
+  border-left: 4px solid var(--primary);
+  border-radius: 6px;
+  background: var(--breadcrumbs-bg);
+  color: var(--body-fg);
+  font-size: 14px;
+  max-width: 900px;
+}
+
+/* ---------- Home page ---------- */
+.simple-home #content { max-width: 1180px; margin: 0 auto; }
+.home-intro h1 { margin: 6px 0 4px; font-size: 1.9rem; font-weight: 700; color: var(--body-fg); }
+.home-intro p { margin: 0 0 8px; color: var(--muted-text); font-size: 15px; }
+.home-section { margin-top: 28px; }
+.home-section h2 {
+  margin: 0 0 12px;
+  padding: 0;
+  background: none;
+  color: var(--muted-text);
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.attention-row { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 14px; }
+.attention {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 16px 18px;
+  border: 1px solid var(--card-border);
+  border-radius: 12px;
+  background: var(--card-bg);
+  color: var(--body-fg) !important;
+  text-decoration: none !important;
+}
+.attention:hover { border-color: var(--primary); }
+.attention.has-items { background: var(--attention-bg); border-color: var(--attention-border); }
+.attention-count { font-size: 2rem; font-weight: 800; line-height: 1.1; }
+.attention.has-items .attention-count, .attention.has-items .attention-hint { color: var(--attention-fg); }
+.attention-label { font-weight: 600; }
+.attention-hint { margin-top: 4px; color: var(--muted-text); font-size: 13px; }
+
+.card-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 14px; }
+.task-card {
+  display: flex;
+  flex-direction: column;
+  padding: 18px 20px;
+  border: 1px solid var(--card-border);
+  border-radius: 12px;
+  background: var(--card-bg);
+}
+.task-card h3 { margin: 0 0 6px; padding: 0; background: none; font-size: 1.1rem; font-weight: 700; text-transform: none; letter-spacing: 0; }
+.task-card h3 a { color: var(--body-fg); }
+.task-card p { flex: 1; margin: 0 0 14px; color: var(--muted-text); font-size: 14px; line-height: 1.45; }
+.card-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.card-button {
+  display: inline-block;
+  padding: 8px 16px;
+  border-radius: 8px;
+  background: var(--primary);
+  color: #fff !important;
+  font-weight: 600;
+  font-size: 14px;
+  text-decoration: none !important;
+}
+.card-button:hover { background: var(--secondary); }
+.card-button.secondary { background: transparent; border: 1px solid var(--primary); color: var(--link-fg) !important; }
+.card-grid.compact .task-card { padding: 14px 18px; }
+.card-grid.compact .task-card p { margin-bottom: 10px; }
+.card-grid.compact .card-button { padding: 6px 12px; font-size: 13px; }
+.home-empty { margin-top: 24px; font-size: 15px; }
+
+/* ---------- User page: plain access checkboxes ---------- */
+.access-help { color: var(--muted-text); font-size: 13px; }
+fieldset.module h2, fieldset.module summary h2 { font-size: 14px; }
+
+/* Approve / Reject buttons on approval requests */
+.decide-btn {
+  padding: 5px 12px;
+  border: none;
+  border-radius: 6px;
+  color: #fff;
+  font-weight: 600;
+  cursor: pointer;
+}
+.decide-btn.approve { background: #16a34a; }
+.decide-btn.reject { background: #dc2626; }
+.decide-btn:hover { filter: brightness(1.1); }
+
+/* Lists: keep ticket numbers on one line and hide the small edit/add/view icons next to dropdowns */
+td.field-number, th.field-number { white-space: nowrap; }
+#changelist .related-widget-wrapper-link { display: none; }
+
+/* User page: let long checkbox labels use the full row */
+form .aligned .checkbox-row label.vCheckboxLabel { width: auto; }
