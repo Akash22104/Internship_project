@@ -8,6 +8,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="{% static 'chat/style.css' %}?v=7">
+  <link rel="icon" type="image/svg+xml" href="{% static 'chat/img/favicon.svg' %}">
+  <link rel="stylesheet" href="{% static 'chat/theme.css' %}?v=4">
   <script>
     document.documentElement.dataset.theme =
       localStorage.getItem("theme") || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
@@ -73,6 +75,7 @@
       {% endfor %}
     </section>
   </div>
-  <script src="{% static 'chat/bg.js' %}?v=7"></script>
+  <script src="{% static 'chat/bg.js' %}?v=9"></script>
+  <script src="{% static 'chat/fx.js' %}?v=2"></script>
 </body>
 </html>

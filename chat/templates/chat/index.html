@@ -8,6 +8,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="{% static 'chat/style.css' %}?v=8">
+  <link rel="icon" type="image/svg+xml" href="{% static 'chat/img/favicon.svg' %}">
+  <link rel="stylesheet" href="{% static 'chat/theme.css' %}?v=4">
   <script>
     document.documentElement.dataset.theme =
       localStorage.getItem("theme") || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
@@ -109,24 +111,24 @@
 
       <main id="chat-log" aria-live="polite">
         <div class="empty-state" id="empty-state">
-          <div class="hello-orb" aria-hidden="true">◆</div>
+          <img class="hero-art" src="{% static 'chat/img/hero-assistant.svg' %}" alt="" width="300" height="225">
           <h2>Hi {{ request.user.username }} <span class="wave">👋</span></h2>
           <p>What can I help you with today?</p>
           <div class="suggestion-grid">
             <button type="button" class="suggestion-chip" data-q="How many paid leave days do I get per year?">
-              <span class="chip-icon">🌴</span>
+              <span class="chip-icon ic-tile t-cyan"><i class="ic ic-calendar"></i></span>
               <span class="chip-text"><strong>Leave policy</strong><small>Paid leave days per year</small></span>
             </button>
             <button type="button" class="suggestion-chip" data-q="My VPN keeps disconnecting, what should I try?">
-              <span class="chip-icon">🛠️</span>
+              <span class="chip-icon ic-tile t-violet"><i class="ic ic-wrench"></i></span>
               <span class="chip-text"><strong>IT helpdesk</strong><small>Fix a flaky VPN connection</small></span>
             </button>
             <button type="button" class="suggestion-chip" data-q="Where can I find the API authentication docs?">
-              <span class="chip-icon">📚</span>
+              <span class="chip-icon ic-tile t-pink"><i class="ic ic-book"></i></span>
               <span class="chip-text"><strong>Tech docs</strong><small>API authentication guide</small></span>
             </button>
             <button type="button" class="suggestion-chip" data-q="Who owns the customer analytics project?">
-              <span class="chip-icon">🧭</span>
+              <span class="chip-icon ic-tile t-amber"><i class="ic ic-compass"></i></span>
               <span class="chip-text"><strong>Projects</strong><small>Customer analytics owner</small></span>
             </button>
           </div>
@@ -208,7 +210,8 @@
     </dialog>
   {% endif %}
 
-  <script src="{% static 'chat/bg.js' %}?v=7"></script>
+  <script src="{% static 'chat/bg.js' %}?v=9"></script>
+  <script src="{% static 'chat/fx.js' %}?v=2"></script>
   <script src="{% static 'chat/chat.js' %}?v=10"></script>
 </body>
 </html>
