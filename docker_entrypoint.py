@@ -24,7 +24,8 @@ def main() -> int:
             os.environ.get("WEB_CONCURRENCY", "2"),
             "--timeout",
             "120",
-        ]
+        ],
+        env={**os.environ, "RAG_SUPERVISED": "1"},  # this script already did setup; skip gunicorn.conf.py hooks
     )
     stopping = False
 
