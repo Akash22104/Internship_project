@@ -50,10 +50,10 @@ def _env_list(name: str, default: list[str]) -> list[str]:
         return default
     return [item.strip() for item in value.split(",") if item.strip()]
 
-ALLOWED_HOSTS = _env_list("DJANGO_ALLOWED_HOSTS", ["localhost", "127.0.0.1", ".hf.space"])
+ALLOWED_HOSTS = _env_list("DJANGO_ALLOWED_HOSTS", ["localhost", "127.0.0.1", ".hf.space", ".onrender.com"])
 
 # Needed for POSTs (the /ask/ endpoint) when served behind Hugging Face's proxy.
-CSRF_TRUSTED_ORIGINS = _env_list("DJANGO_CSRF_TRUSTED_ORIGINS", ["https://*.hf.space"])
+CSRF_TRUSTED_ORIGINS = _env_list("DJANGO_CSRF_TRUSTED_ORIGINS", ["https://*.hf.space", "https://*.onrender.com"])
 
 if not DEBUG:
     # Hugging Face and most hosted deployments terminate TLS before forwarding to Gunicorn.

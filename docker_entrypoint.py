@@ -1,5 +1,6 @@
 """Run Django migrations and supervise the web and knowledge-ingestion processes."""
 
+import os
 import signal
 import subprocess
 import sys
@@ -18,9 +19,9 @@ def main() -> int:
             "gunicorn",
             "webapp.wsgi:application",
             "--bind",
-            "0.0.0.0:7860",
+            f"0.0.0.0:{os.environ.get('PORT', '7860')}",  # Render sets PORT; HF Spaces uses 7860
             "--workers",
-            "2",
+            os.environ.get("WEB_CONCURRENCY", "2"),
             "--timeout",
             "120",
         ]
