@@ -1,0 +1,19 @@
+chat/apps.py:17:    "process_knowledge_jobs",
+chat/apps.py:41:    queued forever. Production (Gunicorn) runs `process_knowledge_jobs` as its own process.
+chat/apps.py:74:        print("[warmup] models and retrieval indexes ready", flush=True)
+chat/apps.py:76:        print(f"[warmup] skipped: {exc}", flush=True)
+chat/face_auth.py:5:closest account wins only if it is within DeepFace's verification threshold AND clearly
+chat/face_auth.py:20:# DeepFace's published cosine threshold for Facenet512 (deepface.modules.verification).
+chat/face_auth.py:39:    from deepface import DeepFace
+chat/face_auth.py:42:        faces = DeepFace.represent(
+chat/face_auth.py:49:    except ValueError as exc:  # DeepFace raises ValueError when no face is detected
+config.py:110:        from langchain_voyageai import VoyageAIEmbeddings
+config.py:112:        return VoyageAIEmbeddings(voyage_api_key=VOYAGE_API_KEY, model="voyage-3.5-lite")
+config.py:114:    from langchain_huggingface import HuggingFaceEmbeddings
+config.py:116:    return HuggingFaceEmbeddings(
+config.py:130:        from sentence_transformers import CrossEncoder
+config.py:132:        return CrossEncoder(RERANKER_MODEL, device=LOCAL_MODEL_DEVICE)
+docker_entrypoint.py:14:    worker = subprocess.Popen([sys.executable, "manage.py", "process_knowledge_jobs"])
+gunicorn.conf.py:38:        subprocess.run([sys.executable, "-m", "ingestion.build_vectorstores"], check=True)
+gunicorn.conf.py:40:    _worker_proc = subprocess.Popen([sys.executable, "manage.py", "process_knowledge_jobs"])
+ingestion/build_vectorstores.py:3:Run with: `python -m ingestion.build_vectorstores`
