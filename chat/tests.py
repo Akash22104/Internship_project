@@ -654,6 +654,30 @@ class FaceLoginTests(TestCase):
         self.assertFalse(hasattr(User.objects.get(pk=carol.pk), "face_profile"))
 
 
+class FaceDetectorTests(TestCase):
+    """Runs the real detector (no mocks), so a broken OpenCV install fails the suite."""
+
+    def _blank_image(self):
+        import cv2
+        import numpy as np
+
+        return cv2.imencode(".jpg", np.full((480, 640, 3), 128, "uint8"))[1].tobytes()
+
+    def test_photo_without_a_face_is_reported_as_such(self):
+        from . import face_auth
+
+        with self.assertRaisesMessage(face_auth.FaceError, "No face was detected"):
+            face_auth.embed_bytes(self._blank_image())
+
+    def test_setup_fault_is_not_reported_as_a_missing_face(self):
+        from . import face_auth
+
+        fault = ValueError("Confirm that opencv is installed on your environment!")
+        with patch("deepface.DeepFace.represent", side_effect=fault), self.assertRaises(ValueError) as caught:
+            face_auth.embed_image("photo.jpg")
+        self.assertNotIsInstance(caught.exception, face_auth.FaceError)
+
+
 class FaceEnrollFromLoginPageTests(TestCase):
     """The login page's Enroll Face ID tab: password once, then the face is saved."""
 

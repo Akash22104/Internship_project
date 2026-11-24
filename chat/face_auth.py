@@ -46,7 +46,11 @@ def embed_image(path: str) -> list[float]:
             enforce_detection=True,
             align=True,
         )
-    except ValueError as exc:  # DeepFace raises ValueError when no face is detected
+    except ValueError as exc:
+        # DeepFace also raises ValueError for setup faults (e.g. OpenCV's cascade files missing);
+        # only its "Face could not be detected" error means the photo is the problem.
+        if "could not be detected" not in str(exc):
+            raise
         raise FaceError("No face was detected. Face the camera in good lighting and try again.") from exc
     # OpenCV often reports tiny false "faces" in the background, so use the largest face and
     # refuse only when a second face is comparably large (another person in the frame).
